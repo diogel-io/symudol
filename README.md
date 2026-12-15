@@ -200,8 +200,10 @@ runner without code signing, to check that the project and its plugins compile:
 flutter build ios --no-codesign --debug
 ```
 
-That needs macOS and Xcode. On Linux, rely on the `ios-build` CI job. Plugins come in through Swift
-Package Manager, so there is no Podfile.
+That needs macOS and Xcode. On Linux, rely on the `ios-build` job in `.github/workflows/ios.yml`.
+It runs when a pull request or push changes `ios/`, `pubspec.yaml` or `pubspec.lock`, because
+macOS runners can queue for a long time; to check any other branch, start the iOS workflow by hand
+from the Actions tab. Plugins come in through Swift Package Manager, so there is no Podfile.
 
 It isn't a shippable app until the NIP-55 calls are guarded on iOS (#48), the Keychain options are
 set (#51), signing and TestFlight are set up (#52), and the threat model covers iOS.

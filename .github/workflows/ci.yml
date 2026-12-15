@@ -80,31 +80,3 @@ jobs:
           name: nip55-test-client-apk
           path: tools/nip55-test-client/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-  # The iOS runner (diogel-io/symudol#46) built without code signing on a macOS runner, free for
-  # this public repository. It proves the project and its plugins compile for iOS; it isn't a
-  # shippable app until signing (#52) and the iOS work it waits on land. Plugins come in through
-  # Swift Package Manager, so there is no Podfile. #47 adds simulator tests beside this job.
-  ios-build:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          flutter-version: 3.44.0
-          channel: stable
-          cache: true
-
-      - name: Cache pub
-        uses: actions/cache@v4
-        with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-symudol-pub-${{ hashFiles('pubspec.lock') }}
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build for iOS without signing
-        run: flutter build ios --no-codesign --debug
