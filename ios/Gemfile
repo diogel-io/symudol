@@ -1,0 +1,6 @@
+# fastlane for iOS signing and TestFlight uploads (diogel-io/symudol#52). Run from ios/:
+#   bundle exec fastlane <lane>
+# The root fastlane/ folder is the Google Play listing and is not used by these lanes.
+source "https://rubygems.org"
+
+gem "fastlane", "~> 2.243"

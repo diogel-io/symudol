@@ -1,7 +1,7 @@
 # Build the iOS runner (diogel-io/symudol#46) without code signing on a macOS runner, free for this
-# public repository. It proves the project and its plugins compile for iOS; it isn't a shippable app
-# until signing (#52) and the iOS work it waits on land. Plugins come in through Swift Package
-# Manager, so there is no Podfile.
+# public repository. It proves the project and its plugins compile for iOS. Signed builds for
+# TestFlight come from ios-testflight.yml (#52), started by hand. Plugins come in through Swift
+# Package Manager, so there is no Podfile.
 #
 # macOS runners can queue for a long time, so this runs only when a change could break the iOS
 # build, rather than on every pull request. Start it by hand (workflow_dispatch) to check any

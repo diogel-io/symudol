@@ -1,0 +1,4 @@
+# Neither value is secret: both appear in every signed build.
+# Recorded in the workspace, 10-products/symudol/releases/apple-developer-account.md.
+app_identifier("io.diogel.symudol")
+team_id("BF8UTNL67C")

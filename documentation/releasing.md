@@ -15,11 +15,15 @@ describes the process for every product; this page covers what is specific to Sy
 | `.release-please-manifest.json` | The last released version. release-please updates it in each release PR; do not edit it by hand. |
 | `CHANGELOG.md` | Written by release-please from the commits in each release. |
 | `pubspec.yaml` | `version:` is bumped by the release PR. |
+| `.github/workflows/ios-testflight.yml` | Started by hand: signs an iOS build and uploads it to internal TestFlight, or sets up iOS signing once. See [iOS: TestFlight](#ios-testflight-52). |
+| `ios/fastlane/`, `ios/Gemfile`, `ios/ExportOptions.plist` | The iOS signing and upload lanes, the fastlane version they run, and the export settings. |
 
 ## Version and build number
 
 `pubspec.yaml` carries `<version>+<build>`. Android uses the version as `versionName` and the build
-number as `versionCode`; iOS uses them as `CFBundleShortVersionString` and `CFBundleVersion`.
+number as `versionCode`; iOS uses the version as `CFBundleShortVersionString`. A TestFlight build
+takes its `CFBundleVersion` from TestFlight instead, one more than the latest build there (see
+[iOS: TestFlight](#ios-testflight-52)), so iOS and Android build numbers don't match.
 
 Each release PR sets the new version and adds one to the build number, so `1.0.0+1` becomes
 `1.0.0+2` for the first release, and `versionCode` always goes up, as the Play Store requires.
@@ -306,6 +310,102 @@ fingerprint above. The app signing key is not affected, so installs keep updatin
 **If the app signing key is leaked**, anyone can sign an update that installs over Symudol, and
 existing installs cannot be moved to a new key except by Play's key upgrade, which only applies to
 newer Android versions. Treat it as a security incident under [SECURITY.md](../SECURITY.md).
+
+## iOS: TestFlight (#52)
+
+Nobody on the team has a Mac, so iOS builds are signed and uploaded from GitHub's macOS runners.
+**Actions → iOS TestFlight → Run workflow** (`.github/workflows/ios-testflight.yml`), from
+`master`, builds a signed release and uploads it to **internal** TestFlight. It adds no tester
+groups, so nobody can install the build until testers are added by hand in App Store Connect
+(#56). Builds expire after 90 days.
+
+```bash
+gh workflow run ios-testflight.yml --repo diogel-io/symudol --ref master
+```
+
+The lanes are in `ios/fastlane/Fastfile`. The Apple identifiers, the Team ID and the App Store
+Connect app record are recorded in the workspace, `10-products/symudol/releases/apple-developer-account.md`.
+
+### How signing works
+
+- **App Store Connect API key** (team key "Symudol CI", App Manager). fastlane signs in to Apple
+  with it to fetch the certificate and profile, read the latest TestFlight build number and upload.
+- **fastlane match** keeps the Apple Distribution certificate and the App Store profile
+  (`match AppStore io.diogel.symudol`) in the private repository
+  [diogel-io/symudol-ios-signing](https://github.com/diogel-io/symudol-ios-signing), branch `main`,
+  encrypted with `MATCH_PASSWORD`. A run imports them into a temporary keychain on the runner.
+- **The `symudol-ios-signing` GitHub App** (App ID 6237438) is installed on that repository only.
+  The organisation has deploy keys turned off. Each run gets an installation token from
+  `actions/create-github-app-token` that lasts an hour, reaches only the signing repository, and
+  can write only on a bootstrap run.
+- **Signing settings.** The committed Xcode project keeps automatic signing for local work. The
+  `beta` lane switches the Runner target's Release configuration to manual signing with the match
+  profile on the runner only, then runs `flutter build ipa` with `ios/ExportOptions.plist`.
+- **Build number.** The lane asks TestFlight for the latest build number and adds one. The version
+  still comes from `pubspec.yaml`.
+
+### Required secrets
+
+The secrets live in the `ios-testflight` environment, not in repository secrets. Only `master` can
+deploy to that environment, so a run started from another branch gets no secrets and fails.
+Repository admins can bypass that rule, which is GitHub's default.
+
+| Secret | Contents |
+| --- | --- |
+| `ASC_KEY_ID` | The App Store Connect API key's Key ID |
+| `ASC_ISSUER_ID` | The team's Issuer ID |
+| `ASC_KEY_P8_BASE64` | The API key's `.p8` file, base64-encoded (`base64 -w0 AuthKey_<id>.p8`). Decoded to a job-local file the runner deletes on every outcome |
+| `MATCH_APP_ID` | The `symudol-ios-signing` GitHub App's App ID |
+| `MATCH_APP_PRIVATE_KEY` | The App's private key (`.pem`) |
+| `MATCH_PASSWORD` | The passphrase match encrypts the signing repository with |
+
+The `.p8` file, the App's `.pem` and the match passphrase are kept in Proton Pass with an offline
+backup, like the Android upload key. None of them goes in any repository.
+
+### First-time setup
+
+Done once, by hand, before the first build:
+
+1. Create the private repository `diogel-io/symudol-ios-signing`.
+2. Create the `symudol-ios-signing` GitHub App in the organisation: no webhook, repository
+   permission **Contents: Read and write**, installable only on this account. Generate its private
+   key, and install it on `symudol-ios-signing` only.
+3. Create the `ios-testflight` environment with a deployment branch rule for `master`, and add the
+   six secrets above.
+4. Run the workflow from `master` with **bootstrap** ticked:
+
+   ```bash
+   gh workflow run ios-testflight.yml --repo diogel-io/symudol --ref master -f bootstrap=true
+   ```
+
+   match creates one Apple Distribution certificate and the profile
+   `match AppStore io.diogel.symudol`, and commits them, encrypted, to the signing repository. If
+   it fails because the App Manager key cannot create certificates, make a temporary Admin API key,
+   put it in the three `ASC_*` secrets, run the bootstrap again, then revoke the Admin key and put
+   the original values back.
+5. Set the App's **Contents** permission to **Read-only**. Every later run only reads the signing
+   repository. To bootstrap again, set it back to read and write first.
+
+### Rotating and revoking
+
+- **App Store Connect API key:** revoke it in App Store Connect (Users and Access → Integrations →
+  App Store Connect API), generate a new team key with the same access, and replace the three
+  `ASC_*` secrets. Update the Key ID in the workspace record.
+- **The GitHub App's private key:** generate a new key in the App's settings, replace
+  `MATCH_APP_PRIVATE_KEY`, then delete the old key there. If the App itself may be compromised,
+  suspend or uninstall it first: nothing can then read the signing repository.
+- **The distribution certificate:** revoke it in the Apple Developer portal (Certificates, IDs and
+  Profiles), clear the signing repository (`bundle exec fastlane match nuke distribution`, run from
+  `ios/` with an Admin key), and run the bootstrap again. Builds already in TestFlight or on the App
+  Store keep working: Apple re-signs what it distributes.
+- **`MATCH_PASSWORD`:** run `bundle exec fastlane match change_password` from `ios/`, then replace
+  the secret.
+
+### Export compliance
+
+`ios/Runner/Info.plist` does not set `ITSAppUsesNonExemptEncryption` yet (#64), so each build waits
+in App Store Connect until someone answers the encryption question. Answer it by hand for each
+build until #64 is decided.
 
 ## Google Play listing
 

@@ -1,0 +1,15 @@
+# fastlane match keeps the Apple Distribution certificate and the App Store provisioning profile,
+# encrypted with MATCH_PASSWORD, in the private repository below (diogel-io/symudol#52).
+#
+# The workflow authenticates with a short-lived GitHub App token, passed in as
+# MATCH_GIT_BASIC_AUTHORIZATION. Only the signing_bootstrap lane writes; every other run is
+# read-only. See documentation/releasing.md, "iOS: TestFlight".
+git_url("https://github.com/diogel-io/symudol-ios-signing.git")
+git_branch("main")
+storage_mode("git")
+
+type("appstore")
+app_identifier(["io.diogel.symudol"])
+team_id("BF8UTNL67C")
+
+readonly(true)
