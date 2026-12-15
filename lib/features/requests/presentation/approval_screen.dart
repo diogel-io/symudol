@@ -89,6 +89,8 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
       return CryptoApprovalContext(
         request: cryptoRequest,
         canRemember: canRemember,
+        activeIdentityPubkey:
+            ref.watch(vaultControllerProvider).activeIdentity?.publicKey,
       );
     }
 

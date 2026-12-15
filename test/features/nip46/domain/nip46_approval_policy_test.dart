@@ -282,4 +282,79 @@ void main() {
       );
     });
   });
+
+  group('a decrypt of the account\'s own data (GHSA-3626-rh3h-mqfg)', () {
+    Nip46ApprovalDecision decrypt(
+      Nip46Method method,
+      Nip46Session session, {
+      String? peer = pubkey,
+    }) => policy.decide(
+      method: method,
+      session: session,
+      vaultState: const VaultUnlocked(),
+      activeIdentityPubkey: pubkey,
+      peerPubkey: peer,
+      now: now,
+    );
+
+    for (final (method, scope) in [
+      (Nip46Method.nip04Decrypt, const Nip46Nip04DecryptScope() as Nip46PermissionScope),
+      (Nip46Method.nip44Decrypt, const Nip46Nip44DecryptScope() as Nip46PermissionScope),
+    ]) {
+      test('${method.wireName}: a grant made at connect does not answer it', () {
+        final result = decrypt(method, activeSession(scopes: [scope]));
+
+        expect(result, isA<Nip46RequireReview>());
+        expect((result as Nip46RequireReview).canRemember, isFalse);
+      });
+
+      test('${method.wireName}: a remembered allow does not answer it', () {
+        final result = decrypt(
+          method,
+          activeSession(grants: [grant(scope, expiresAt: now.add(const Duration(hours: 8)))]),
+        );
+
+        expect(result, isA<Nip46RequireReview>());
+      });
+
+      test('${method.wireName}: a remembered reject still answers it', () {
+        final result = decrypt(
+          method,
+          activeSession(
+            grants: [grant(scope, decision: Nip55PermissionDecision.reject)],
+          ),
+        );
+
+        expect(result, isA<Nip46AutoReject>());
+      });
+
+      test('${method.wireName}: another peer is still answered', () {
+        expect(
+          decrypt(method, activeSession(scopes: [scope]), peer: clientPubkey),
+          isA<Nip46AutoAllow>(),
+        );
+      });
+
+      test('${method.wireName}: compared as lowercase hex', () {
+        expect(
+          decrypt(
+            method,
+            activeSession(scopes: [scope]),
+            peer: pubkey.toUpperCase(),
+          ),
+          isA<Nip46RequireReview>(),
+        );
+      });
+    }
+
+    test('encrypt to self is unchanged', () {
+      expect(
+        decrypt(
+          Nip46Method.nip44Encrypt,
+          activeSession(scopes: [const Nip46Nip44EncryptScope()]),
+        ),
+        isA<Nip46AutoAllow>(),
+      );
+    });
+  });
 }

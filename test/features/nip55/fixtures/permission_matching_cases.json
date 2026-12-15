@@ -1724,6 +1724,282 @@
         "certificateSha256": "AA:BB:CC"
       },
       "expected": "allow"
+    },
+    {
+      "id": "nip04_decrypt/self/any-peer-allow",
+      "note": "Data the account encrypted to itself is never read on a remembered allow (GHSA-3626-rh3h-mqfg).",
+      "grants": [
+        {
+          "id": "g60",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip04_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip04_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip04_decrypt/self/own-peer-allow",
+      "note": "Not even an allow scoped to the account's own pubkey answers it.",
+      "grants": [
+        {
+          "id": "g61",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip04_decrypt",
+            "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip04_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip04_decrypt/self/reject",
+      "note": "A remembered reject still answers a self-decrypt.",
+      "grants": [
+        {
+          "id": "g62",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip04_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "reject",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        },
+        {
+          "id": "g63",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip04_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip04_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "reject"
+    },
+    {
+      "id": "nip04_decrypt/self/no-grant",
+      "grants": [],
+      "request": {
+        "method": "nip04_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip04_decrypt/other-peer-with-self-grant-allowed",
+      "note": "A decrypt with any other counterparty keeps today's behaviour.",
+      "grants": [
+        {
+          "id": "g64",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip04_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip04_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected": "allow"
+    },
+    {
+      "id": "nip44_decrypt/self/any-peer-allow",
+      "note": "Data the account encrypted to itself is never read on a remembered allow (GHSA-3626-rh3h-mqfg).",
+      "grants": [
+        {
+          "id": "g65",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip44_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip44_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip44_decrypt/self/own-peer-allow",
+      "note": "Not even an allow scoped to the account's own pubkey answers it.",
+      "grants": [
+        {
+          "id": "g66",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip44_decrypt",
+            "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip44_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip44_decrypt/self/reject",
+      "note": "A remembered reject still answers a self-decrypt.",
+      "grants": [
+        {
+          "id": "g67",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip44_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "reject",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        },
+        {
+          "id": "g68",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip44_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip44_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "reject"
+    },
+    {
+      "id": "nip44_decrypt/self/no-grant",
+      "grants": [],
+      "request": {
+        "method": "nip44_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": "none"
+    },
+    {
+      "id": "nip44_decrypt/other-peer-with-self-grant-allowed",
+      "note": "A decrypt with any other counterparty keeps today's behaviour.",
+      "grants": [
+        {
+          "id": "g69",
+          "identityPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "packageName": "com.example.client",
+          "certificateSha256": "AA:BB:CC",
+          "scope": {
+            "type": "nip44_decrypt",
+            "peerPubkey": null
+          },
+          "decision": "allow",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": null,
+          "userLabel": null
+        }
+      ],
+      "request": {
+        "method": "nip44_decrypt",
+        "packageName": "com.example.client",
+        "certificateSha256": "AA:BB:CC",
+        "peerPubkey": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected": "allow"
     }
   ]
 }

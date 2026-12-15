@@ -124,10 +124,11 @@ unlocked the bootloader.
 | T27 | Symudol signs and publishes an event of its own that the user did not mean to send | Profiles (kind 0, #41) and relay lists (kind 10002, #88) are signed only after a confirmation that names what is published, the identity that signs it and each relay (`lib/features/profile/presentation/publish_dialog.dart:6-8,25`). The dialog doesn't repeat the event's content: the user sees the fields on the edit screen just before, and a profile also keeps any fields of the latest published profile that Symudol doesn't edit. A Blossom upload authorisation (kind 24242, #43) is signed only after a confirmation that names the upload server; that dialog doesn't show the authorisation itself (`profile_edit_screen.dart:201-217,755-781`; the authorisation is `blossom_client.dart:12,32-48`) | #41, #88, #43 (closed) | The named relays and the Blossom server learn the pubkey and the IP address |
 | T28 | A NIP-05 check is used to probe the user's local network, or runs without the user asking | NIP-05 is checked only when the user asks. Identifiers with an IP address, a port, a path or a local-network domain are refused (`lib/features/profile/data/nip05_client.dart:46-54,64-87`) | #44 (closed, PR #131) | The identifier's domain learns the IP address when the user asks |
 | T29 | A `nostrconnect:` link or QR code pairs a client the user did not approve, or leaks its secret | The link alias is off unless NIP-46 is enabled. The link is handed to Dart once and never logged. A nostrconnect session opens its relays only once the user approves the connection (`nip46_controller.dart:339-342`), and a re-pairing replaces an unused session only after approval | #31 (closed, PR #140) | Low |
+| T30 | A client with a remembered decrypt decision reads data the account encrypted to itself, such as NIP-78 app data and wallet backups, NIP-51 private list items or NIP-60 wallet events | A NIP-04 or NIP-44 decrypt whose counterparty is the active identity (`isSelfDecrypt`, `lib/features/requests/domain/self_decrypt.dart`) is never answered by a remembered allow or by a NIP-46 permission granted at connect, in Dart (`Nip55ApprovalPolicy`, `Nip46ApprovalPolicy`) and in the native mirror (`Nip55PermissionMirror.decide`), so the ContentProvider returns `null` and the client falls back to the intent. Its review offers no remember option and says what is being read, and approving or rejecting it saves no grant. A remembered reject still answers it. Encrypting to oneself is unchanged. Related to T1 and T17 | GHSA-3626-rh3h-mqfg | An approved self-decrypt answers that one request only; a client the user approves each time still reads what it is approved to read |
 
 ## 5. Security Requirements
 
-The requirements derived from this model are the signer security requirements (SR-1 to SR-31) in
+The requirements derived from this model are the signer security requirements (SR-1 to SR-32) in
 the Diogel workspace. Each requirement names the threats it answers.
 
 ## 6. Findings In Current Code
@@ -256,6 +257,14 @@ These are covered by automated tests today, and must stay covered:
   `test/features/vault/domain/vault_service_test.dart` ("the lockout is timed on the monotonic clock
   only", "an elapsed clock that went backwards restarts the lockout", "a reboot restarts the
   remaining lockout").
+- A decrypt whose counterparty is the account itself is never answered by a remembered or
+  connect-time allow, is never remembered, and a remembered reject still answers it (T30):
+  `test/features/requests/domain/self_decrypt_test.dart`, `Nip55PermissionParityTest` (the
+  `*/self/*` cases), `Nip55PermissionMirrorTest`, `test/features/nip55/application/nip55_controller_test.dart`,
+  `test/features/nip46/domain/nip46_approval_policy_test.dart`,
+  `test/features/nip46/application/nip46_controller_test.dart` and
+  `test/features/requests/presentation/approval_screen_test.dart` ("a decrypt of the account's own
+  data …"); `provider_self_decrypt` on a device.
 - A NIP-46 kind-specific grant is matched by kind, and a broad one never skips review (T17):
   `test/features/nip46/domain/nip46_approval_policy_test.dart` ("a kind grant allows only its own
   kind", "a broad allow grant never auto-approves").
@@ -304,7 +313,7 @@ These are covered by automated tests today, and must stay covered:
 
 ## References
 
-- The signer security requirements (SR-1 to SR-31), in the Diogel workspace.
+- The signer security requirements (SR-1 to SR-32), in the Diogel workspace.
 - The 2026-10-04 Symudol gap analysis (findings H1 to H3 and M1 to M9), in the Diogel workspace.
 - The Symudol product brief, in the Diogel workspace.
 - Decision records in this folder: [nip55-native-crypto-decision.md](nip55-native-crypto-decision.md),

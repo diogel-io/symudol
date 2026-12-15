@@ -7,6 +7,7 @@ import 'package:symudol/features/requests/domain/nostr_event_payload_parser.dart
 import 'package:symudol/features/requests/domain/signed_nostr_event.dart';
 import 'package:symudol/features/requests/domain/signing_request.dart';
 import 'package:symudol/features/requests/domain/signing_request_status.dart';
+import 'package:symudol/features/requests/domain/self_decrypt.dart' as self_decrypt;
 
 sealed class ApprovalContext {
   String get requestKey;
@@ -57,10 +58,22 @@ class CryptoApprovalContext extends ApprovalContext {
   final Nip55IncomingRequest request;
   final bool canRemember;
 
+  /// The active identity's pubkey when the request arrived, to tell a
+  /// decrypt of the account's own data apart (GHSA-3626-rh3h-mqfg).
+  final String? activeIdentityPubkey;
+
   CryptoApprovalContext({
     required this.request,
     required this.canRemember,
+    this.activeIdentityPubkey,
   });
+
+  /// Whether this is a decrypt whose counterparty is the active identity.
+  bool get isSelfDecrypt => self_decrypt.isSelfDecrypt(
+    method: request.method.wireName,
+    peerPubkey: request.pubkey,
+    activePubkey: activeIdentityPubkey,
+  );
 
   @override
   String get requestKey => request.requestToken;
@@ -145,9 +158,17 @@ class RemoteSignerApprovalContext extends ApprovalContext {
     return key.length > 12 ? '${key.substring(0, 8)}…' : 'Remote client';
   }
 
-  /// Every reviewed NIP-46 request can be remembered: a `sign_event` always
-  /// has a kind by now, and a decision covers that kind only (#28).
-  bool get canRemember => true;
+  /// A reviewed NIP-46 request can be remembered: a `sign_event` always has a
+  /// kind by now, and a decision covers that kind only (#28). A decrypt of
+  /// data the account encrypted to itself never can (GHSA-3626-rh3h-mqfg).
+  bool get canRemember => !isSelfDecrypt;
+
+  /// Whether this is a decrypt whose counterparty is the reviewed identity.
+  bool get isSelfDecrypt => self_decrypt.isSelfDecrypt(
+    method: method.wireName,
+    peerPubkey: peerPubkey,
+    activePubkey: pending.identityPubkey,
+  );
 
   @override
   String get requestKey => pending.key;

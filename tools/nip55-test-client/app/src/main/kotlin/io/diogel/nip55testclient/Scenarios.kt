@@ -356,6 +356,22 @@ object Scenarios {
             next(0, emptyList())
         },
 
+        Scenario("provider_self_decrypt", "Provider: a remembered decrypt does not read the account's own data", 60_000) {
+            // The intent round trips remembered nip44_decrypt and nip04_decrypt. A decrypt whose
+            // counterparty is the account itself must still not be answered in the background
+            // (GHSA-3626-rh3h-mqfg); the same grant still answers another peer (provider_columns).
+            val pubkey = requirePubkey() ?: return@Scenario
+            queryEach(
+                listOf(
+                    Check("nip44_decrypt", arrayOf("AgAAAA", pubkey, pubkey), notAnswered("nip44_decrypt to self")),
+                    Check("nip04_decrypt", arrayOf("AAAA?iv=AAAA", pubkey, pubkey), notAnswered("nip04_decrypt to self")),
+                ),
+            ) { problems ->
+                if (problems.isEmpty()) pass("no decrypt to the account itself answered in the background")
+                else fail(problems.joinToString("; "))
+            }
+        },
+
         Scenario("provider_decrypt_zap_event", "decrypt_zap_event: intent, then provider", 150_000) {
             // A private zap's content is NIP-04, addressed between the user and its p tag. The
             // remembered nip04_encrypt makes one; the intent remembers decrypt_zap_event.

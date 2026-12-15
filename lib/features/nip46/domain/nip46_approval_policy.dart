@@ -1,4 +1,5 @@
 import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
+import 'package:symudol/features/requests/domain/self_decrypt.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 
 import 'nip46_method.dart';
@@ -38,11 +39,17 @@ class Nip46ApprovalPolicy {
   /// [signEventKind] is the kind of a `sign_event`'s event, which the
   /// controller has already checked is an integer (#28). Remembered grants
   /// apply only under [activeIdentityPubkey], until they expire at [now].
+  ///
+  /// [peerPubkey] is an encrypt or decrypt's counterparty (its first
+  /// parameter). A decrypt whose counterparty is [activeIdentityPubkey] reads
+  /// data the account encrypted to itself: no allow, remembered or granted at
+  /// connect, answers it (GHSA-3626-rh3h-mqfg).
   Nip46ApprovalDecision decide({
     required Nip46Method method,
     required Nip46Session session,
     required VaultState vaultState,
     required String? activeIdentityPubkey,
+    String? peerPubkey,
     int? signEventKind,
     DateTime? now,
   }) {
@@ -113,6 +120,16 @@ class Nip46ApprovalPolicy {
       if (grant.decision == Nip55PermissionDecision.reject) {
         return const Nip46AutoReject('Rejected by a remembered decision.');
       }
+    }
+    if (isSelfDecrypt(
+      method: method.wireName,
+      peerPubkey: peerPubkey,
+      activePubkey: activeIdentityPubkey,
+    )) {
+      return const Nip46RequireReview(
+        selfDecryptReviewReason,
+        canRemember: false,
+      );
     }
     for (final grant in live) {
       if (grant.decision == Nip55PermissionDecision.allow) {

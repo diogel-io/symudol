@@ -17,13 +17,15 @@ class ApprovalContextSection extends StatelessWidget {
       SigningApprovalContext(:final eventReview) =>
         _SigningContextSection(review: eventReview),
       PublicKeyApprovalContext() => _PublicKeyContextSection(approval: approval as PublicKeyApprovalContext),
-      CryptoApprovalContext(:final request) => _CryptoContextSection(
-        label: request.method.displayLabel,
-        isDecrypt: request.method.isDecrypt,
-        isSignMessage: request.isSignMessage,
-        peer: request.pubkey,
-        content: request.content,
-      ),
+      CryptoApprovalContext(:final request, :final isSelfDecrypt) =>
+        _CryptoContextSection(
+          label: request.method.displayLabel,
+          isDecrypt: request.method.isDecrypt,
+          isSignMessage: request.isSignMessage,
+          isSelfDecrypt: isSelfDecrypt,
+          peer: request.pubkey,
+          content: request.content,
+        ),
       RemoteSignerApprovalContext(:final method) =>
         method == Nip46Method.signEvent
             ? _SigningContextSection(
@@ -33,6 +35,8 @@ class ApprovalContextSection extends StatelessWidget {
                 label: method.displayLabel,
                 isDecrypt: method.isDecrypt,
                 isSignMessage: false,
+                isSelfDecrypt:
+                    (approval as RemoteSignerApprovalContext).isSelfDecrypt,
                 peer: (approval as RemoteSignerApprovalContext).peerPubkey,
                 content: (approval as RemoteSignerApprovalContext).content,
               ),
@@ -98,6 +102,11 @@ class _PublicKeyContextSection extends StatelessWidget {
   }
 }
 
+/// What the approval says for a decrypt of the account's own data.
+const selfDecryptExplanation =
+    'This app is asking to read data your account encrypted to itself, such '
+    'as private lists, app settings or wallet backups.';
+
 /// An encrypt, decrypt or sign-message request, from either protocol.
 class _CryptoContextSection extends StatelessWidget {
   const _CryptoContextSection({
@@ -106,11 +115,16 @@ class _CryptoContextSection extends StatelessWidget {
     required this.isSignMessage,
     required this.peer,
     required this.content,
+    this.isSelfDecrypt = false,
   });
 
   final String label;
   final bool isDecrypt;
   final bool isSignMessage;
+
+  /// A decrypt whose counterparty is the account itself: it reads data the
+  /// account encrypted to itself (GHSA-3626-rh3h-mqfg).
+  final bool isSelfDecrypt;
   final String? peer;
   final String? content;
 
@@ -135,13 +149,17 @@ class _CryptoContextSection extends StatelessWidget {
           title: label,
           subtitle: isSignMessage
               ? 'Signs this exact text with your key'
+              : isSelfDecrypt
+              ? selfDecryptExplanation
               : isSensitive
               ? 'Sensitive decrypt operation — review carefully'
               : 'Encryption operation',
         ),
         if (truncatedPeer != null) ...[
           const SizedBox(height: DiogelSpacing.space4),
-          _SectionLabel(label: 'PEER PUBLIC KEY'),
+          _SectionLabel(
+            label: isSelfDecrypt ? 'YOUR ACCOUNT' : 'PEER PUBLIC KEY',
+          ),
           const SizedBox(height: DiogelSpacing.space2),
           Text(
             truncatedPeer,
