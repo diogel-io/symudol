@@ -191,6 +191,21 @@ flutter build apk --release --dart-define=SYMUDOL_ENABLE_NIP46=true
 
 The flag is `kNip46Enabled` in `lib/features/nip46/application/nip46_feature.dart`.
 
+## iOS
+
+The `ios/` runner project exists (#46), but Symudol doesn't run on iOS yet. CI builds it on a macOS
+runner without code signing, to check that the project and its plugins compile:
+
+```bash
+flutter build ios --no-codesign --debug
+```
+
+That needs macOS and Xcode. On Linux, rely on the `ios-build` CI job. Plugins come in through Swift
+Package Manager, so there is no Podfile.
+
+It isn't a shippable app until the NIP-55 calls are guarded on iOS (#48), the Keychain options are
+set (#51), signing and TestFlight are set up (#52), and the threat model covers iOS.
+
 ## Security
 
 To report a vulnerability, follow [SECURITY.md](SECURITY.md): use GitHub private vulnerability
