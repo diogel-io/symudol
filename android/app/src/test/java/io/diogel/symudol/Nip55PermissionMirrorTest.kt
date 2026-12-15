@@ -537,4 +537,57 @@ class Nip55PermissionMirrorTest {
         )
         assertFalse(hasRememberedAllow(grants, "com.example.app", "get_public_key", identity, callerCertSha256 = "xyz"))
     }
+
+    // ── A decrypt of the account's own data (GHSA-3626-rh3h-mqfg) ────────
+
+    private fun decideSelf(method: String, peer: String?, vararg grants: Grant): String? =
+        Nip55PermissionMirror.decide(
+            grants = grants.toList(),
+            ownPackage = "io.diogel.symudol",
+            callerPackage = "com.example.app",
+            method = method,
+            identityPubkey = identity,
+            inputs = Nip55PermissionMirror.scopeInputs(method, null, peer),
+            callerCertSha256 = clientCert,
+        )
+
+    @Test
+    fun `isSelfDecrypt is true only for a decrypt to the identity itself`() {
+        for (method in listOf("nip04_decrypt", "nip44_decrypt")) {
+            assertTrue(Nip55PermissionMirror.isSelfDecrypt(method, identity, identity))
+            assertTrue(Nip55PermissionMirror.isSelfDecrypt(method, " ${identity.uppercase()} ", identity))
+            assertFalse(Nip55PermissionMirror.isSelfDecrypt(method, peerA, identity))
+            assertFalse(Nip55PermissionMirror.isSelfDecrypt(method, null, identity))
+            assertFalse(Nip55PermissionMirror.isSelfDecrypt(method, identity, null))
+            assertFalse(Nip55PermissionMirror.isSelfDecrypt(method, "", ""))
+        }
+        for (method in listOf("nip04_encrypt", "nip44_encrypt", "decrypt_zap_event", "sign_event")) {
+            assertFalse(Nip55PermissionMirror.isSelfDecrypt(method, identity, identity))
+        }
+    }
+
+    @Test
+    fun `a remembered decrypt allow does not answer a self-decrypt`() {
+        for (method in listOf("nip04_decrypt", "nip44_decrypt")) {
+            assertNull(decideSelf(method, identity, makeGrant(method)))
+            assertNull(decideSelf(method, identity, makeGrant(method, scopePeerPubkey = identity)))
+        }
+    }
+
+    @Test
+    fun `a remembered reject still answers a self-decrypt`() {
+        for (method in listOf("nip04_decrypt", "nip44_decrypt")) {
+            assertEquals(
+                "reject",
+                decideSelf(method, identity, makeGrant(method, decision = "reject"), makeGrant(method)),
+            )
+        }
+    }
+
+    @Test
+    fun `a remembered decrypt allow still answers another peer`() {
+        for (method in listOf("nip04_decrypt", "nip44_decrypt")) {
+            assertEquals("allow", decideSelf(method, peerA, makeGrant(method)))
+        }
+    }
 }

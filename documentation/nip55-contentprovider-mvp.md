@@ -110,7 +110,10 @@ vault key instead.
 
 - **`null`**: returned when there is no remembered grant, the vault is locked, or
   the projection is missing required fields. The client falls back to a foreground
-  Intent.
+  Intent. It is also returned for a `nip04_decrypt` or `nip44_decrypt` whose
+  counterparty is the active account, whatever allow is remembered: that reads
+  data the account encrypted to itself, so the user is asked each time (T30 in
+  [threat-model.md](threat-model.md)).
 - **Rejected cursor** (`rejected` column, value `true`): returned only when there
   is an explicit remembered reject grant. The client should not prompt the user
   again for that operation.

@@ -7,6 +7,7 @@ import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
 import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
 import 'package:symudol/features/nip55/domain/nip55_permission_parser.dart';
+import 'package:symudol/features/requests/domain/self_decrypt.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_exceptions.dart';
 import 'package:symudol/features/vault/domain/vault_service.dart';
@@ -456,6 +457,15 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     Nip55ApprovalTimeframe timeframe,
   ) async {
     if (timeframe == Nip55ApprovalTimeframe.justOnce) return;
+    // A self-decrypt is decided once: a grant would cover every decrypt
+    // (GHSA-3626-rh3h-mqfg).
+    if (isSelfDecrypt(
+      method: pending.request.method.wireName,
+      peerPubkey: pending.request.optionalParam(0),
+      activePubkey: pending.identityPubkey,
+    )) {
+      return;
+    }
     final session = _sessionById(pending.sessionId);
     final scope = _requestScope(pending.request, pending.identityPubkey);
     if (session == null || scope == null) return;
@@ -956,6 +966,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       session: session,
       vaultState: vaultState,
       activeIdentityPubkey: activeId,
+      peerPubkey: request.optionalParam(0),
       signEventKind: signEventKind,
       now: _now(),
     );

@@ -1107,6 +1107,105 @@ void main() {
         );
       });
 
+      group('a decrypt of the account\'s own data (GHSA-3626-rh3h-mqfg)', () {
+        const selfPrivate =
+            '0000000000000000000000000000000000000000000000000000000000000001';
+
+        Future<String> unlockKnown() async {
+          await vaultController.createVault('1234');
+          await vaultController.importIdentity(selfPrivate, displayName: 'Me');
+          return vaultController.state.activeIdentity!.publicKey;
+        }
+
+        String selfCiphertext(String self, String plaintext) =>
+            const DartNostrCryptoService().nip44Encrypt(
+              privateKeyHex: selfPrivate,
+              peerPubkeyHex: self,
+              plaintext: plaintext,
+            );
+
+        test('a decrypt permission granted at connect does not answer it',
+            () async {
+          final self = await unlockKnown();
+          final session = await activeBunkerSession(perms: 'nip44_decrypt');
+          expect(session.grants.map((g) => g.scope.wire), ['nip44_decrypt']);
+
+          await send(
+            session,
+            'nip44_decrypt',
+            id: 'self-1',
+            params: [self, selfCiphertext(self, 'backup')],
+          );
+          await send(
+            session,
+            'nip44_decrypt',
+            id: 'other-1',
+            params: [strangerPubkey, 'not-a-real-ciphertext'],
+          );
+
+          expect(responses().where((r) => r['id'] == 'self-1'), isEmpty);
+          expect(
+            controller.state.pendingMethodRequests.map((p) => p.request.id),
+            ['self-1'],
+          );
+          // The other peer is still answered by the grant, without review.
+          expect(responses().where((r) => r['id'] == 'other-1'), hasLength(1));
+        });
+
+        test('approving it with a timeframe answers once and saves no grant',
+            () async {
+          final self = await unlockKnown();
+          final session = await activeBunkerSession();
+
+          await send(
+            session,
+            'nip44_decrypt',
+            id: 'self-1',
+            params: [self, selfCiphertext(self, 'backup')],
+          );
+          await controller.approveMethodRequest(
+            controller.state.pendingMethodRequests.single.key,
+            timeframe: Nip55ApprovalTimeframe.always,
+          );
+
+          expect(answer('self-1')['error'], isNull);
+          expect(answer('self-1')['result'], 'backup');
+          expect(controller.state.sessions.single.grants, isEmpty);
+
+          await send(
+            session,
+            'nip44_decrypt',
+            id: 'self-2',
+            params: [self, selfCiphertext(self, 'again')],
+          );
+
+          expect(responses().where((r) => r['id'] == 'self-2'), isEmpty);
+          expect(
+            controller.state.pendingMethodRequests.single.request.id,
+            'self-2',
+          );
+        });
+
+        test('rejecting it with a timeframe saves no grant', () async {
+          final self = await unlockKnown();
+          final session = await activeBunkerSession();
+
+          await send(
+            session,
+            'nip44_decrypt',
+            id: 'self-1',
+            params: [self, selfCiphertext(self, 'backup')],
+          );
+          await controller.rejectMethodRequest(
+            controller.state.pendingMethodRequests.single.key,
+            timeframe: Nip55ApprovalTimeframe.always,
+          );
+
+          expect(answer('self-1')['error'], isNotNull);
+          expect(controller.state.sessions.single.grants, isEmpty);
+        });
+      });
+
       test('a decision that cannot be stored still answers the client',
           () async {
         await unlock();

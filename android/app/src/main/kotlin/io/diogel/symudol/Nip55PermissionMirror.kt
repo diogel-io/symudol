@@ -93,7 +93,15 @@ class Nip55PermissionMirror(private val context: Context) {
         ): String? {
             if (callerPackage == ownPackage) return null
             val usable = grants.filter { it.packageName != ownPackage }
-            for (decision in listOf("reject", "allow")) {
+            // Data the account encrypted to itself is never read on a remembered allow: a
+            // remembered reject still answers, otherwise null sends the client to the Intent
+            // so the user is asked. Mirrors Dart's isSelfDecrypt (GHSA-3626-rh3h-mqfg).
+            val decisions = if (isSelfDecrypt(method, inputs.peerPubkey, identityPubkey)) {
+                listOf("reject")
+            } else {
+                listOf("reject", "allow")
+            }
+            for (decision in decisions) {
                 if (matches(
                         usable, decision, callerPackage, method, identityPubkey,
                         inputs.eventKind, inputs.peerPubkey, inputs.relayUrl, callerCertSha256, nowMs,
@@ -101,6 +109,19 @@ class Nip55PermissionMirror(private val context: Context) {
                 ) return decision
             }
             return null
+        }
+
+        /**
+         * Whether [method] is a NIP-04 or NIP-44 decrypt whose counterparty is the active
+         * identity itself, compared as trimmed lowercase hex. Such a request reads data the
+         * account encrypted to itself, so no remembered allow answers it. The same rule as
+         * Dart's `isSelfDecrypt` in `lib/features/requests/domain/self_decrypt.dart`.
+         */
+        internal fun isSelfDecrypt(method: String, peerPubkey: String?, identityPubkey: String?): Boolean {
+            if (method != "nip04_decrypt" && method != "nip44_decrypt") return false
+            val peer = peerPubkey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+            val active = identityPubkey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+            return peer == active
         }
 
         /**

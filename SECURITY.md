@@ -103,7 +103,8 @@ A change to any of these needs the security review:
 - [ ] A NIP-55 caller is identified only by what Android attests, its calling package and signing
       certificate, never by anything the calling app supplies (B1, B2).
 - [ ] A remembered decision matches only the package, certificate, identity, method and kind it was
-      saved for, and only within its timeframe (T1–T5).
+      saved for, and only within its timeframe (T1–T5). No remembered or connect-time allow answers
+      a decrypt whose counterparty is the account itself (T30).
 - [ ] An answer goes only to the request that asked for it (B3).
 - [ ] A NIP-46 request is accepted only from its session's client, and a session is created only
       after the user approves it (T17–T21).
