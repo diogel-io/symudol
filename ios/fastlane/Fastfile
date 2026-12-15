@@ -1,0 +1,84 @@
+# iOS signing and internal TestFlight uploads from a macOS CI runner, with no Mac (diogel-io/symudol#52).
+# The workflow .github/workflows/ios-testflight.yml runs these lanes; documentation/releasing.md,
+# "iOS: TestFlight", says how and when.
+#
+# Environment, set by the workflow:
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH   App Store Connect API key (the .p8 file in a temp folder)
+#   MATCH_PASSWORD                            decrypts the signing repository
+#   MATCH_GIT_BASIC_AUTHORIZATION             GitHub App token for the signing repository
+#
+# fastlane runs actions from ios/, but Ruby code and sh from ios/fastlane/, so paths below are
+# made absolute.
+
+opt_out_usage
+default_platform(:ios)
+
+REPO_ROOT = File.expand_path("../..", __dir__)
+APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+TEAM_ID = CredentialsManager::AppfileConfig.try_fetch_value(:team_id)
+PROFILE_NAME = "match AppStore #{APP_ID}".freeze
+
+platform :ios do
+  private_lane :asc_api_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_filepath: ENV.fetch("ASC_KEY_PATH"),
+      in_house: false
+    )
+  end
+
+  # The only lane that writes to the signing repository, and the only run the workflow gives a write
+  # token.
+  desc "Create the Apple Distribution certificate and the App Store profile, once."
+  lane :signing_bootstrap do
+    setup_ci
+    match(api_key: asc_api_key, readonly: false)
+  end
+
+  desc "Build a signed release and upload it to internal TestFlight, with no testers."
+  lane :beta do
+    setup_ci
+    api_key = asc_api_key
+    match(api_key: api_key, readonly: true)
+
+    build_number = latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: APP_ID,
+      initial_build_number: 0
+    ) + 1
+
+    # Manual signing for the Runner target's Release build, on the runner only. The committed project
+    # keeps automatic signing for local work, and the runner's checkout is thrown away.
+    update_code_signing_settings(
+      path: File.join(REPO_ROOT, "ios/Runner.xcodeproj"),
+      use_automatic_signing: false,
+      team_id: TEAM_ID,
+      targets: ["Runner"],
+      build_configurations: ["Release"],
+      code_sign_identity: "Apple Distribution",
+      profile_name: PROFILE_NAME
+    )
+
+    Dir.chdir(REPO_ROOT) do
+      sh(
+        "flutter", "build", "ipa", "--release",
+        "--build-number=#{build_number}",
+        "--export-options-plist=ios/ExportOptions.plist"
+      )
+    end
+
+    ipa = Dir[File.join(REPO_ROOT, "build/ios/ipa/*.ipa")].first
+    UI.user_error!("flutter build ipa produced no .ipa") unless ipa
+
+    # Internal only: no groups and no external distribution. Testers are added by hand (#56).
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+
+    UI.success("Uploaded build #{build_number} to TestFlight")
+  end
+end

@@ -1,0 +1,97 @@
+# Sign Symudol for iOS and upload it to internal TestFlight, from a macOS runner, with no Mac
+# (diogel-io/symudol#52). Started by hand only. The lanes are in ios/fastlane/Fastfile, and
+# documentation/releasing.md, "iOS: TestFlight", has the secrets, the first-time setup and how to
+# rotate each key.
+#
+# - bootstrap: run once. fastlane match creates the Apple Distribution certificate and the App Store
+#   profile and stores them, encrypted, in diogel-io/symudol-ios-signing. Only this run gets a token
+#   that can write to that repository.
+# - otherwise: build a signed release and upload it to TestFlight with no testers, so nobody can
+#   install it until testers are added by hand (#56).
+#
+# The secrets live in the ios-testflight environment, which only master can deploy to, so a run
+# started from any other branch gets none of them.
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: First-time signing setup only (creates the certificate and profile; builds nothing)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time, queued rather than cancelled: two runs could pick the same build number, and a
+# cancelled bootstrap could leave the signing repository half written.
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-latest
+    environment: ios-testflight
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        if: ${{ !inputs.bootstrap }}
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.44.0
+          channel: stable
+          cache: true
+
+      # Ruby comes from ios/.ruby-version and fastlane from ios/Gemfile.lock.
+      - name: Set up Ruby and fastlane
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          working-directory: ios
+          bundler-cache: true
+
+      # A token for the signing repository only, which lasts an hour and is revoked when the job
+      # ends. It can write only on a bootstrap run, whatever the App itself is allowed.
+      - name: Get a token for the signing repository
+        id: signing-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.MATCH_APP_ID }}
+          private-key: ${{ secrets.MATCH_APP_PRIVATE_KEY }}
+          owner: diogel-io
+          repositories: symudol-ios-signing
+          permission-contents: ${{ inputs.bootstrap && 'write' || 'read' }}
+
+      - name: Run fastlane
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          SIGNING_TOKEN: ${{ steps.signing-token.outputs.token }}
+          LANE: ${{ inputs.bootstrap && 'signing_bootstrap' || 'beta' }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_HIDE_CHANGELOG: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          export ASC_KEY_PATH="$RUNNER_TEMP/asc_api_key.p8"
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$ASC_KEY_PATH"
+          unset ASC_KEY_P8_BASE64
+          MATCH_GIT_BASIC_AUTHORIZATION="$(printf 'x-access-token:%s' "$SIGNING_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$MATCH_GIT_BASIC_AUTHORIZATION"
+          export MATCH_GIT_BASIC_AUTHORIZATION
+          unset SIGNING_TOKEN
+          bundle exec fastlane ios "$LANE"
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc_api_key.p8"
