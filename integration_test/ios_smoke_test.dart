@@ -58,7 +58,8 @@ void main() {
       await tester.enterText(find.byType(TextField), _name);
       await tester.tap(find.text('Create'));
       await _pumpUntil(tester, find.byType(IdentityTile));
-      expect(find.byType(CreateIdentityDialog), findsNothing);
+      // The dialog closes with an animation after the tile appears.
+      await _pumpUntil(tester, find.byType(CreateIdentityDialog), gone: true);
       expect(find.text(_name), findsWidgets);
 
       final container = ProviderScope.containerOf(
@@ -98,13 +99,21 @@ Future<void> _enterPin(WidgetTester tester) async {
   }
 }
 
-/// Pumps frames until [finder] matches, rather than pumpAndSettle: profile
-/// lookups over the network can keep a spinner running.
-Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
+/// Pumps frames until [finder] matches, or with [gone] until it matches
+/// nothing, rather than pumpAndSettle: profile lookups over the network can
+/// keep a spinner running.
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  Finder finder, {
+  bool gone = false,
+}) async {
   final deadline = DateTime.now().add(_stepTimeout);
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 200));
-    if (finder.evaluate().isNotEmpty) return;
+    if (finder.evaluate().isEmpty == gone) return;
   }
-  fail('Timed out after $_stepTimeout waiting for $finder');
+  fail(
+    'Timed out after $_stepTimeout waiting for $finder'
+    '${gone ? ' to go' : ''}',
+  );
 }
