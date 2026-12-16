@@ -8,6 +8,7 @@ import 'package:symudol/features/vault/domain/vault_key_envelope.dart';
 import 'package:symudol/features/vault/domain/vault_lockout.dart';
 import 'package:symudol/features/vault/domain/vault_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:symudol/app/secure_storage_options.dart';
 
 class SecureStorageVaultStore implements VaultStore {
   final FlutterSecureStorage _storage;
@@ -33,7 +34,7 @@ class SecureStorageVaultStore implements VaultStore {
   final Map<String, String?> _cache = {};
 
   SecureStorageVaultStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? symudolSecureStorage;
 
   Future<String?> _readCached(String key) async {
     if (_cache.containsKey(key)) return _cache[key];

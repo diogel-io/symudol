@@ -87,7 +87,8 @@ A change to any of these needs the security review:
   `lib/features/accounts/` (key export)
 - `lib/features/nip55/`, `lib/features/nip46/`, `lib/features/signing/` and
   `lib/features/requests/`, which decide, present and carry out requests
-- `lib/app/diogel_log.dart`, `lib/app/sensitive_selection.dart` and `lib/app/system_picker.dart`
+- `lib/app/diogel_log.dart`, `lib/app/sensitive_selection.dart`, `lib/app/system_picker.dart` and
+  `lib/app/secure_storage_options.dart`
 - `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/`,
   `android/app/proguard-rules.pro` and `android/app/build.gradle.kts`
 - `pubspec.yaml`, `pubspec.lock` and `.github/workflows/*`
@@ -124,7 +125,10 @@ A change to any of these needs the security review:
       only through `DiogelLog` and `diogelLog` (T11).
 - [ ] The native key copy is cleared on lock and never outlives the unlock (T6).
 - [ ] Secrets copied to the clipboard are marked sensitive, and a copied nsec is cleared (T13).
-- [ ] Backup and device transfer stay off for app data (B5, T12).
+- [ ] Backup and device transfer stay off for app data, and iOS Keychain items stay
+      this-device-only and unsynced (B5, T12).
+- [ ] On iOS a vault left by an earlier install is wiped before use, and Android never runs
+      that check (T31).
 
 **Manifest and permissions**
 

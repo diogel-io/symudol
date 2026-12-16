@@ -11,6 +11,7 @@ import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 
+import '../fakes/fake_install_marker.dart';
 import '../fakes/fake_nip46_session_store.dart';
 import '../fakes/fake_nip55_permission_store.dart';
 import '../fakes/fake_profile_network_store.dart';
@@ -51,6 +52,8 @@ void main() {
         ProviderScope(
           overrides: [
             vaultStoreProvider.overrideWithValue(FakeVaultStore()),
+            // Real file I/O never completes under the test's fake clock.
+            installMarkerProvider.overrideWithValue(FakeInstallMarker()),
             nip46RelayServiceProvider.overrideWithValue(
               FakeNip46RelayService(),
             ),

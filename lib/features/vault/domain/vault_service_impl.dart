@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/backup/data/scrypt_kdf.dart';
@@ -12,6 +15,7 @@ import 'package:symudol/features/requests/domain/nostr_event_draft.dart';
 import 'package:symudol/features/requests/domain/signed_nostr_event.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/signing/domain/nostr_crypto_service.dart';
+import 'package:symudol/features/vault/data/install_marker.dart';
 import 'package:symudol/features/vault/data/platform_biometric_vault.dart';
 import 'package:symudol/features/vault/data/platform_monotonic_clock.dart';
 import 'package:symudol/features/vault/data/pointycastle_vault_crypto_service.dart';
@@ -105,6 +109,9 @@ class VaultServiceImpl implements VaultService {
   final Nip55PermissionStore? _nip55PermissionStore;
   final Nip46SessionStore? _nip46SessionStore;
   final Future<void> Function()? _wipeNativeState;
+  final InstallMarker? _installMarker;
+  final bool _detectReinstall;
+  bool _reinstallChecked = false;
   VaultState _state = const NoVault();
   VaultIdentity? _activeIdentity;
   Uint8List? _dek;
@@ -119,6 +126,8 @@ class VaultServiceImpl implements VaultService {
     Nip46SessionStore? nip46SessionStore,
     Future<void> Function()? wipeNativeState,
     Nip49KeyDeriver keyDeriver = const PlatformNip49KeyDeriver(),
+    InstallMarker? installMarker,
+    bool? detectReinstall,
   }) : _cryptoService = cryptoService,
        _vaultCryptoService =
            vaultCryptoService ?? const PointyCastleVaultCryptoService(),
@@ -127,6 +136,10 @@ class VaultServiceImpl implements VaultService {
        _nip55PermissionStore = nip55PermissionStore,
        _nip46SessionStore = nip46SessionStore,
        _wipeNativeState = wipeNativeState,
+       _installMarker = installMarker,
+       _detectReinstall =
+           installMarker != null &&
+           (detectReinstall ?? defaultTargetPlatform == TargetPlatform.iOS),
        _keyDeriver = keyDeriver;
 
   /// Derives the vault backup's passphrase key (#25).
@@ -143,6 +156,8 @@ class VaultServiceImpl implements VaultService {
     if (_state is VaultUnlocked) {
       return;
     }
+    // Awaited only when it can run, so start-up off iOS takes no extra step.
+    if (_detectReinstall && !_reinstallChecked) await _wipeAfterReinstall();
     final wrappedDek = await _store.getWrappedDek();
     if (wrappedDek == null) {
       _state = const NoVault();
@@ -161,6 +176,33 @@ class VaultServiceImpl implements VaultService {
     } else {
       _state = const VaultLocked();
       _activeIdentity = null;
+    }
+  }
+
+  /// On iOS the Keychain outlives an uninstall, so a reinstall would find the
+  /// old vault. A vault with no install marker belongs to an earlier
+  /// installation and is wiped, as uninstalling does on Android (#51).
+  ///
+  /// Runs once per process, only on iOS. Android is never checked: installs
+  /// from before #51 have no marker and must keep their vault. If the marker
+  /// cannot be read, nothing is wiped. If the wipe fails, no marker is made,
+  /// so the next launch tries again.
+  Future<void> _wipeAfterReinstall() async {
+    final marker = _installMarker;
+    if (!_detectReinstall || marker == null || _reinstallChecked) return;
+    _reinstallChecked = true;
+    try {
+      if (await marker.exists()) return;
+      final hasVault =
+          await _store.getWrappedDek() != null ||
+          await _store.getKeyEnvelope() != null;
+      if (hasVault) {
+        diogelLog('VaultService: vault from an earlier install, wiping it');
+        await wipe();
+      }
+      await marker.create();
+    } catch (e) {
+      diogelLog('VaultService: reinstall check did not finish', error: e);
     }
   }
 

@@ -60,6 +60,8 @@ dependencies:
   camera: ^0.12.2
   # Settings opens the privacy policy in the browser (#39).
   url_launcher: ^6.3.3
+  # The install marker that tells a reinstall from an upgrade on iOS (#51).
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
