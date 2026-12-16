@@ -3,8 +3,8 @@ import 'package:symudol/features/nip55/domain/nip55_client.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
 import 'package:symudol/features/nip55/domain/nip55_incoming_request.dart';
 import 'package:symudol/features/nip55/domain/nip55_method.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,7 +36,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -56,7 +56,7 @@ void main() {
                 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
             packageName: 'com.example.client',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -75,7 +75,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
             expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
           ),
@@ -95,7 +95,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.reject,
+            decision: PermissionDecision.reject,
             now: now,
           ),
         ],
@@ -126,7 +126,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const Nip04DecryptScope(null),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -157,7 +157,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const Nip44DecryptScope(null),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -188,7 +188,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const DecryptZapEventScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -241,7 +241,7 @@ void main() {
               identityPubkey: identity,
               packageName: 'com.example.client',
               scope: const SignEventScope(22242, 'wss://relay-a.example'),
-              decision: Nip55PermissionDecision.allow,
+              decision: PermissionDecision.allow,
               now: now,
             ),
           ],
@@ -260,7 +260,7 @@ void main() {
               identityPubkey: identity,
               packageName: 'com.example.client',
               scope: const SignEventScope(22242, 'wss://relay-a.example'),
-              decision: Nip55PermissionDecision.allow,
+              decision: PermissionDecision.allow,
               now: now,
             ),
           ],
@@ -279,7 +279,7 @@ void main() {
               identityPubkey: identity,
               packageName: 'com.example.client',
               scope: const SignEventScope(22242),
-              decision: Nip55PermissionDecision.allow,
+              decision: PermissionDecision.allow,
               now: now,
             ),
           ],
@@ -298,7 +298,7 @@ void main() {
               identityPubkey: identity,
               packageName: 'com.example.client',
               scope: const SignEventScope(22242, 'wss://relay.example'),
-              decision: Nip55PermissionDecision.allow,
+              decision: PermissionDecision.allow,
               now: now,
             ),
           ],
@@ -322,7 +322,7 @@ void main() {
             identityPubkey: identity,
             packageName: 'com.example.client',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             now: now,
           ),
         ],
@@ -334,7 +334,7 @@ void main() {
 
     group('a grant without a certificate (#84)', () {
       Nip55ApprovalDecision decide(
-        Nip55PermissionDecision remembered, {
+        PermissionDecision remembered, {
         String? certificateSha256,
       }) => policy.decide(
         request: _request(now: now),
@@ -353,20 +353,20 @@ void main() {
       );
 
       test('never auto-allows', () {
-        expect(decide(Nip55PermissionDecision.allow), isA<RequireReview>());
+        expect(decide(PermissionDecision.allow), isA<RequireReview>());
       });
 
       test('never auto-rejects', () {
-        expect(decide(Nip55PermissionDecision.reject), isA<RequireReview>());
+        expect(decide(PermissionDecision.reject), isA<RequireReview>());
       });
 
       test('a grant with a certificate matches only that certificate', () {
         expect(
-          decide(Nip55PermissionDecision.allow, certificateSha256: 'AA:BB'),
+          decide(PermissionDecision.allow, certificateSha256: 'AA:BB'),
           isA<AutoAllow>(),
         );
         expect(
-          decide(Nip55PermissionDecision.allow, certificateSha256: 'CC:DD'),
+          decide(PermissionDecision.allow, certificateSha256: 'CC:DD'),
           isA<RequireReview>(),
         );
       });
@@ -393,8 +393,8 @@ Nip55IncomingRequest _request({required DateTime now, String? currentUser}) {
 Nip55PermissionGrant _grant({
   required String identityPubkey,
   required String packageName,
-  required Nip55PermissionScope scope,
-  required Nip55PermissionDecision decision,
+  required PermissionScope scope,
+  required PermissionDecision decision,
   required DateTime now,
   DateTime? expiresAt,
   String? certificateSha256 = 'AA:BB',

@@ -6,8 +6,8 @@ import '../../identity/domain/vault_identity.dart';
 import '../../nip46/application/nip46_providers.dart';
 import '../../nip46/domain/nip46_method.dart';
 import '../../nip55/application/nip55_providers.dart';
-import '../../nip55/domain/nip55_approval_timeframe.dart';
-import '../../nip55/domain/nip55_permission_parser.dart';
+import '../../permissions/domain/approval_timeframe.dart';
+import '../../permissions/domain/permission_parser.dart';
 import '../../vault/application/vault_providers.dart';
 import '../application/request_providers.dart';
 import '../domain/approval_context.dart';
@@ -72,7 +72,7 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
 
     final publicKeyRequest = nip55State.pendingPublicKeyRequest;
     if (publicKeyRequest != null) {
-      final parsed = const Nip55PermissionParser().parse(publicKeyRequest.permissions);
+      final parsed = const PermissionParser().parse(publicKeyRequest.permissions);
       final canRemember = nip55Notifier.canRememberPendingPublicKeyRequest();
       return PublicKeyApprovalContext(
         request: publicKeyRequest,
@@ -242,7 +242,7 @@ class _ApprovalContent extends ConsumerStatefulWidget {
 
 class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
   bool _showDetails = false;
-  Nip55ApprovalTimeframe _timeframe = Nip55ApprovalTimeframe.justOnce;
+  ApprovalTimeframe _timeframe = ApprovalTimeframe.justOnce;
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +459,7 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
       RemoteSignerApprovalContext(:final canRemember) => canRemember,
     };
     final timeframe =
-        canRemember ? _timeframe : Nip55ApprovalTimeframe.justOnce;
+        canRemember ? _timeframe : ApprovalTimeframe.justOnce;
 
     switch (approval) {
       case SigningApprovalContext():
@@ -493,7 +493,7 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
     };
     // The chosen timeframe, so a rejection remembered for "8 hours" expires (#5).
     final timeframe =
-        canRemember ? _timeframe : Nip55ApprovalTimeframe.justOnce;
+        canRemember ? _timeframe : ApprovalTimeframe.justOnce;
 
     switch (approval) {
       case SigningApprovalContext():

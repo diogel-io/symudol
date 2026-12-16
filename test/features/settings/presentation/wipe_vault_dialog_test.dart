@@ -5,8 +5,8 @@ import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/settings/presentation/widgets/wipe_vault_dialog.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -162,7 +162,7 @@ void main() {
           identityPubkey: 'pubkey',
           packageName: 'com.example.client',
           scope: const GetPublicKeyScope(),
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           createdAt: DateTime(2026, 10, 1),
         ),
       );

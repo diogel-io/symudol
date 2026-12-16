@@ -72,9 +72,13 @@ This feature bridges Android-native IPC (intents + ContentProvider) to the Flutt
 - **Dart side**: `Nip55Controller` (application) consumes pending native intents on app start (`consumePendingNativeIntent`, called from `DiogelApp.initState`), maps incoming requests via `Nip55RequestMapper`, and resumes pending requests after vault unlock (`isWaitingForUnlock` / `resumePendingAfterUnlock`).
   - `Nip55PermissionController` + `Nip55PermissionStore` (`SecureStorageNip55PermissionStore`) manage per-app, per-scope "remembered" permission decisions, kept in sync with native via `Nip55NativeMirrorSync` (cross-scope grant matching — see commit history for `decrypt_zap_event` rememberable behavior).
   - `Nip55ApprovalPolicy` decides whether a request can be auto-approved (remembered permission) or needs manual review.
-  - `Nip55ResponseBuilder` formats results back to the native layer; `Nip55IntentParser` / `Nip55PermissionParser` parse incoming intent extras and permission requests.
+  - `Nip55ResponseBuilder` formats results back to the native layer; `Nip55IntentParser` parses incoming intent extras; the shared `PermissionParser` (below) parses a client's requested permissions.
 
 Native code must NOT sign — `sign_event` and `sign_message` go through `Nip55ProviderBridge` to Dart/`VaultService`, which verifies every signature (decision record: `documentation/nip55-native-crypto-decision.md`, diogel-io/symudol#12). Native handles transport metadata, request tokens, result ownership, and safe cancellation, plus NIP-04/NIP-44 ECDH for remembered encrypt/decrypt, which runs only while `Nip55NativeCrypto.selfTestPassed`. Background-launch restrictions (`BAL_BLOCK`) on Android 10+ are a known source of NIP-55 timeout issues; see `AGENTS.md` for the relevant Android IPC docs (intents, ContentProvider, package visibility, background activity launches).
+
+### Shared permissions (lib/features/permissions/)
+
+The permission types both signers use, so NIP-46 never imports NIP-55 (`test/architecture/feature_imports_test.dart` enforces this): `PermissionParser` reads a client's `method[:kind]` list into `PermissionScope`s, and `PermissionDecision` and `ApprovalTimeframe` record what the user chose and for how long. Their JSON `type` strings and enum names are what stored grants hold, and Android's `Nip55PermissionMirror.kt` reads the same format, so changing them changes stored data (`test/features/permissions/domain/permission_wire_format_test.dart`).
 
 ### NIP-46 (lib/features/nip46/)
 

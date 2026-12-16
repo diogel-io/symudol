@@ -6,7 +6,7 @@ import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -80,7 +80,7 @@ void main() {
       'callerCertificateSha256': 'AA:BB',
     });
     await nip55.approvePublicKeyRequest(
-      timeframe: Nip55ApprovalTimeframe.always,
+      timeframe: ApprovalTimeframe.always,
     );
 
     expect(permissions.grants, hasLength(1));

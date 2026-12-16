@@ -31,7 +31,7 @@ class Nip55PermissionMirror(private val context: Context) {
         /**
          * Normalizes a relay URL for consistent storage and matching.
          * Trims whitespace, lowercases, strips trailing slash.
-         * Must match `normalizeNip55RelayUrl` on the Dart side.
+         * Must match `normalizeRelayUrl` on the Dart side.
          */
         fun normalizeRelayUrl(url: String?): String? {
             if (url.isNullOrBlank()) return null
@@ -158,7 +158,7 @@ class Nip55PermissionMirror(private val context: Context) {
          * Matches grant scope to the requested method/kind/peerPubkey.
          *
          * Rules (the shared case table, permission_matching_cases.json, checks these against
-         * Dart's Nip55PermissionScope.matches and Nip55ApprovalPolicy, #17):
+         * Dart's PermissionScope.matches and Nip55ApprovalPolicy, #17):
          * - SignEventScope with kind=null (broad, "any kind") never matches an
          *   allow: every such signature is reviewed in the app. It still matches a
          *   reject, so a remembered refusal covers every kind. Matching a broad

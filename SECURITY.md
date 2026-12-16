@@ -85,8 +85,8 @@ A change to any of these needs the security review:
   native crypto, NIP-46 links and service, biometric vault, logging and clipboard
 - `lib/features/vault/`, `lib/features/unlock/`, `lib/features/backup/` and
   `lib/features/accounts/` (key export)
-- `lib/features/nip55/`, `lib/features/nip46/`, `lib/features/signing/` and
-  `lib/features/requests/`, which decide, present and carry out requests
+- `lib/features/nip55/`, `lib/features/nip46/`, `lib/features/permissions/`, `lib/features/signing/`
+  and `lib/features/requests/`, which decide, present and carry out requests
 - `lib/app/diogel_log.dart`, `lib/app/sensitive_selection.dart`, `lib/app/system_picker.dart` and
   `lib/app/secure_storage_options.dart`
 - `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/`,

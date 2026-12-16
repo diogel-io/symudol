@@ -1,4 +1,4 @@
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
 import 'package:symudol/features/requests/domain/self_decrypt.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 
@@ -117,7 +117,7 @@ class Nip46ApprovalPolicy {
     // A remembered reject wins over an allow, and a broad reject refuses
     // every kind. A broad allow is never kept (isRememberable).
     for (final grant in live) {
-      if (grant.decision == Nip55PermissionDecision.reject) {
+      if (grant.decision == PermissionDecision.reject) {
         return const Nip46AutoReject('Rejected by a remembered decision.');
       }
     }
@@ -132,7 +132,7 @@ class Nip46ApprovalPolicy {
       );
     }
     for (final grant in live) {
-      if (grant.decision == Nip55PermissionDecision.allow) {
+      if (grant.decision == PermissionDecision.allow) {
         return Nip46AutoAllow(grant.scope);
       }
     }

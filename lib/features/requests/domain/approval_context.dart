@@ -2,7 +2,7 @@ import 'package:symudol/features/nip46/domain/nip46_method.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_sign_event.dart';
 import 'package:symudol/features/nip55/domain/nip55_incoming_request.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_parser.dart';
+import 'package:symudol/features/permissions/domain/permission_parser.dart';
 import 'package:symudol/features/requests/domain/nostr_event_payload_parser.dart';
 import 'package:symudol/features/requests/domain/signed_nostr_event.dart';
 import 'package:symudol/features/requests/domain/signing_request.dart';
@@ -36,7 +36,7 @@ class SigningApprovalContext extends ApprovalContext {
 
 class PublicKeyApprovalContext extends ApprovalContext {
   final Nip55IncomingRequest request;
-  final Nip55ParsedPermissions parsedPermissions;
+  final ParsedPermissions parsedPermissions;
   final bool canRemember;
 
   /// The active identity's key, which approving shares. Not the request's

@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'nip55_permission_scope.dart';
+import 'permission_scope.dart';
 
-class Nip55ParsedPermissions {
-  final List<Nip55PermissionScope> scopes;
+class ParsedPermissions {
+  final List<PermissionScope> scopes;
   final List<String> warnings;
 
-  const Nip55ParsedPermissions({
+  const ParsedPermissions({
     required this.scopes,
     this.warnings = const [],
   });
@@ -14,7 +14,7 @@ class Nip55ParsedPermissions {
   bool get hasWarnings => warnings.isNotEmpty;
 }
 
-class Nip55PermissionParser {
+class PermissionParser {
   /// Shown on the approval screen when an app asks to sign any event kind.
   /// That permission is never remembered (#5), so the user is told each such
   /// signature will be asked for, rather than led to think it was granted.
@@ -22,11 +22,11 @@ class Nip55PermissionParser {
       'This app asked to sign any kind of event. That is not remembered: '
       'you will be asked for each one.';
 
-  const Nip55PermissionParser();
+  const PermissionParser();
 
-  Nip55ParsedPermissions parse(String? raw) {
+  ParsedPermissions parse(String? raw) {
     if (raw == null || raw.trim().isEmpty) {
-      return const Nip55ParsedPermissions(scopes: []);
+      return const ParsedPermissions(scopes: []);
     }
 
     // URL decode if needed
@@ -44,7 +44,7 @@ class Nip55PermissionParser {
       return _parseJsonObjectList(jsonObjectList);
     }
 
-    final scopes = <Nip55PermissionScope>[];
+    final scopes = <PermissionScope>[];
     final warnings = <String>[];
     final tokens = normalized
         .split(RegExp(r'[\s,\[\]]+'))
@@ -66,7 +66,7 @@ class Nip55PermissionParser {
       }
     }
 
-    return Nip55ParsedPermissions(scopes: scopes, warnings: warnings);
+    return ParsedPermissions(scopes: scopes, warnings: warnings);
   }
 
   /// Attempts to decode [normalized] as a JSON array containing permission
@@ -87,14 +87,14 @@ class Nip55PermissionParser {
     return null;
   }
 
-  Nip55ParsedPermissions _parseJsonObjectList(
+  ParsedPermissions _parseJsonObjectList(
     List<Map<String, Object?>> items,
   ) {
-    final scopes = <Nip55PermissionScope>[];
+    final scopes = <PermissionScope>[];
     final warnings = <String>[];
 
     for (final item in items) {
-      final scope = Nip55PermissionScope.fromJson(item);
+      final scope = PermissionScope.fromJson(item);
       if (scope is UnsupportedScope) {
         warnings.add('Unsupported permission: ${scope.value}');
         continue;
@@ -105,13 +105,13 @@ class Nip55PermissionParser {
       }
     }
 
-    return Nip55ParsedPermissions(scopes: scopes, warnings: warnings);
+    return ParsedPermissions(scopes: scopes, warnings: warnings);
   }
 
   /// Tokens that the provider handles statelessly — no persistent grant needed.
   bool _isStatelessToken(String token) => token == 'ping';
 
-  Nip55PermissionScope? _parseToken(String rawToken) {
+  PermissionScope? _parseToken(String rawToken) {
     final token = rawToken.toLowerCase();
 
     if (token == 'sign_event') return const SignEventScope();

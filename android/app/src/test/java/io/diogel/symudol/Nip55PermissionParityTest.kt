@@ -68,14 +68,14 @@ class Nip55PermissionParityTest {
 
     /**
      * A new scope type needs cases before either matcher can claim to handle it. The types are
-     * the ones Dart's Nip55PermissionScope.fromJson reads, taken from its source, plus the
+     * the ones Dart's PermissionScope.fromJson reads, taken from its source, plus the
      * "unsupported" fallback, since Dart writes every grant this side reads.
      */
     @Test
     fun everyScopeTypeHasACase() {
-        val source = File(projectRoot(), "lib/features/nip55/domain/nip55_permission_scope.dart").readText()
+        val source = File(projectRoot(), "lib/features/permissions/domain/permission_scope.dart").readText()
         val fromJson = source.substring(
-            source.indexOf("static Nip55PermissionScope fromJson"),
+            source.indexOf("static PermissionScope fromJson"),
             source.indexOf("_ => UnsupportedScope("),
         )
         val scopeTypes = Regex("'([a-z0-9_]+)' =>").findAll(fromJson).map { it.groupValues[1] }.toSet() + "unsupported"

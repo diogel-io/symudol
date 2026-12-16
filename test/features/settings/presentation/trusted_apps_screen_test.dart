@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/settings/presentation/trusted_apps_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,7 +22,7 @@ void main() {
           packageName: 'com.example.nostr',
           certificateSha256: 'AA:BB',
           scope: const SignEventScope(1),
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           createdAt: DateTime(2026, 5, 1, 10, 0),
           lastUsedAt: DateTime(2026, 5, 3, 9, 30),
           userLabel: 'Example Nostr',
@@ -33,7 +33,7 @@ void main() {
           packageName: 'com.example.nostr',
           certificateSha256: 'AA:BB',
           scope: const Nip04DecryptScope(),
-          decision: Nip55PermissionDecision.reject,
+          decision: PermissionDecision.reject,
           createdAt: DateTime(2026, 5, 2, 11, 0),
         ),
       ]);
@@ -68,7 +68,7 @@ void main() {
           packageName: 'com.example.nostr',
           certificateSha256: nip55UnresolvedCertificate,
           scope: const GetPublicKeyScope(),
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           createdAt: DateTime(2026, 5, 1),
         ),
       ]);
@@ -136,7 +136,7 @@ void main() {
           identityPubkey: 'pubkey',
           packageName: 'com.other.app',
           scope: const SignEventScope(1),
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           createdAt: DateTime(2026),
         ),
       ]);
@@ -249,13 +249,13 @@ Widget _app(FakeNip55PermissionStore store) {
   );
 }
 
-Nip55PermissionGrant _grant(String id, Nip55PermissionScope scope) {
+Nip55PermissionGrant _grant(String id, PermissionScope scope) {
   return Nip55PermissionGrant(
     id: id,
     identityPubkey: 'pubkey',
     packageName: 'com.example.nostr',
     scope: scope,
-    decision: Nip55PermissionDecision.allow,
+    decision: PermissionDecision.allow,
     createdAt: DateTime(2026, 5, 1),
   );
 }

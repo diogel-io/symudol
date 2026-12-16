@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../theme/tokens.dart';
-import '../../../nip55/domain/nip55_approval_timeframe.dart';
+import '../../../permissions/domain/approval_timeframe.dart';
 
 class TimeframeRow extends StatelessWidget {
   const TimeframeRow({
@@ -10,8 +10,8 @@ class TimeframeRow extends StatelessWidget {
     required this.onChanged,
   });
 
-  final Nip55ApprovalTimeframe value;
-  final ValueChanged<Nip55ApprovalTimeframe> onChanged;
+  final ApprovalTimeframe value;
+  final ValueChanged<ApprovalTimeframe> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -27,20 +27,20 @@ class TimeframeRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: DiogelSpacing.space2),
-          SegmentedButton<Nip55ApprovalTimeframe>(
+          SegmentedButton<ApprovalTimeframe>(
             segments: const [
               ButtonSegment(
-                value: Nip55ApprovalTimeframe.justOnce,
+                value: ApprovalTimeframe.justOnce,
                 label: Text('Just once'),
                 icon: Icon(Icons.looks_one_outlined),
               ),
               ButtonSegment(
-                value: Nip55ApprovalTimeframe.eightHours,
+                value: ApprovalTimeframe.eightHours,
                 label: Text('8 hours'),
                 icon: Icon(Icons.schedule),
               ),
               ButtonSegment(
-                value: Nip55ApprovalTimeframe.always,
+                value: ApprovalTimeframe.always,
                 label: Text('Always'),
                 icon: Icon(Icons.verified_user_outlined),
               ),
@@ -63,12 +63,12 @@ class TimeframeRow extends StatelessWidget {
     );
   }
 
-  static String _hintFor(Nip55ApprovalTimeframe timeframe) => switch (timeframe) {
-    Nip55ApprovalTimeframe.justOnce =>
+  static String _hintFor(ApprovalTimeframe timeframe) => switch (timeframe) {
+    ApprovalTimeframe.justOnce =>
       'This decision applies to this single request only.',
-    Nip55ApprovalTimeframe.eightHours =>
+    ApprovalTimeframe.eightHours =>
       'Requests from this app will be auto-approved for 8 hours.',
-    Nip55ApprovalTimeframe.always =>
+    ApprovalTimeframe.always =>
       'All future requests from this app will be auto-approved.',
   };
 }

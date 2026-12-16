@@ -5,7 +5,7 @@ import 'package:symudol/features/nip46/domain/nip46_method.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_request.dart';
 import 'package:symudol/features/nip55/application/nip55_controller.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
@@ -103,12 +103,12 @@ class _RecordingNip46Controller extends Nip46Controller {
 
   final List<String> approved = [];
   final List<String> rejected = [];
-  final List<Nip55ApprovalTimeframe> timeframes = [];
+  final List<ApprovalTimeframe> timeframes = [];
 
   @override
   Future<void> approveMethodRequest(
     String key, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     approved.add(key);
     timeframes.add(timeframe);
@@ -117,7 +117,7 @@ class _RecordingNip46Controller extends Nip46Controller {
   @override
   Future<void> rejectMethodRequest(
     String key, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     rejected.add(key);
     timeframes.add(timeframe);
@@ -998,8 +998,8 @@ void main() {
       expect(nip46Controller.approved, [first.key]);
       expect(nip46Controller.rejected, [first.key]);
       expect(nip46Controller.timeframes, [
-        Nip55ApprovalTimeframe.always,
-        Nip55ApprovalTimeframe.always,
+        ApprovalTimeframe.always,
+        ApprovalTimeframe.always,
       ]);
     });
 
@@ -1083,7 +1083,7 @@ void main() {
         await tester.pump();
 
         expect(nip46Controller.approved, [request.key]);
-        expect(nip46Controller.timeframes, [Nip55ApprovalTimeframe.justOnce]);
+        expect(nip46Controller.timeframes, [ApprovalTimeframe.justOnce]);
       },
     );
 

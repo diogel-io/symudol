@@ -8,7 +8,7 @@ import 'package:symudol/features/nip46/data/dart_nip46_relay_service.dart';
 import 'package:symudol/features/nip46/domain/nip46_connection_token.dart';
 import 'package:symudol/features/nip46/domain/nip46_relay_event.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -518,7 +518,7 @@ void main() {
     /// approved, remembering [perms] (NIP-46 `perms`) for [timeframe].
     Future<Nip46Session> activeBunkerSession({
       String? perms,
-      Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.always,
+      ApprovalTimeframe timeframe = ApprovalTimeframe.always,
     }) async {
       final token = await controller.initiateBunkerSession();
       final session = controller.state.sessions.single;
@@ -1009,7 +1009,7 @@ void main() {
         await unlock();
         final session = await activeBunkerSession(
           perms: 'sign_event:1',
-          timeframe: Nip55ApprovalTimeframe.justOnce,
+          timeframe: ApprovalTimeframe.justOnce,
         );
         expect(session.grants, isEmpty);
 
@@ -1034,7 +1034,7 @@ void main() {
         final before = DateTime.now();
         final session = await activeBunkerSession(
           perms: 'sign_event:1',
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         final expiry = session.grants.single.expiresAt!;
@@ -1057,7 +1057,7 @@ void main() {
         );
 
         await controller.approveConnection(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(
@@ -1088,7 +1088,7 @@ void main() {
 
         await controller.approveMethodRequest(
           controller.state.pendingMethodRequests.single.key,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
         await sendKind(session, 'second', 7);
         await sendKind(session, 'other', 1);
@@ -1165,7 +1165,7 @@ void main() {
           );
           await controller.approveMethodRequest(
             controller.state.pendingMethodRequests.single.key,
-            timeframe: Nip55ApprovalTimeframe.always,
+            timeframe: ApprovalTimeframe.always,
           );
 
           expect(answer('self-1')['error'], isNull);
@@ -1198,7 +1198,7 @@ void main() {
           );
           await controller.rejectMethodRequest(
             controller.state.pendingMethodRequests.single.key,
-            timeframe: Nip55ApprovalTimeframe.always,
+            timeframe: ApprovalTimeframe.always,
           );
 
           expect(answer('self-1')['error'], isNotNull);
@@ -1216,7 +1216,7 @@ void main() {
 
         await controller.approveMethodRequest(
           controller.state.pendingMethodRequests.single.key,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(responses().where((r) => r['id'] == 'first'), hasLength(1));
@@ -1253,7 +1253,7 @@ void main() {
         );
         final rejecting = controller.rejectMethodRequest(
           reaction,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         relayService.holdPublishes!.complete();
@@ -1322,13 +1322,13 @@ void main() {
         final queued = controller.state.pendingMethodRequests;
         await controller.approveMethodRequest(
           queued.first.key,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
         // The save that would remember the rejection fails.
         sessionStore.failNextSaves = 1;
         await controller.rejectMethodRequest(
           queued.last.key,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         await sendKind(session, 'third', 7);
@@ -1345,7 +1345,7 @@ void main() {
 
         await controller.rejectMethodRequest(
           controller.state.pendingMethodRequests.single.key,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
         await sendKind(session, 'second', 7);
 

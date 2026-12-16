@@ -7,7 +7,7 @@ import 'package:symudol/features/requests/domain/signing_request_status.dart';
 
 import '../domain/nip55_failure.dart';
 import '../domain/nip55_incoming_request.dart';
-import '../domain/nip55_permission_parser.dart';
+import '../../permissions/domain/permission_parser.dart';
 
 class Nip55RequestMapper {
   const Nip55RequestMapper();
@@ -49,7 +49,7 @@ class Nip55RequestMapper {
         : (incoming.sourceHint?.trim().isNotEmpty == true
               ? 'Source hint: ${incoming.sourceHint!.trim()}'
               : 'Unknown Android caller');
-    final parsedPermissions = const Nip55PermissionParser().parse(
+    final parsedPermissions = const PermissionParser().parse(
       incoming.permissions,
     );
     final sourceIdentifier =
@@ -103,7 +103,7 @@ class Nip55RequestMapper {
   }
 
   String _permissionScopeFor(int kind, String? permissions) {
-    final parsed = const Nip55PermissionParser().parse(permissions);
+    final parsed = const PermissionParser().parse(permissions);
     for (final scope in parsed.scopes) {
       if (scope.wire == 'sign_event:$kind') return scope.wire;
     }

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_grant.dart';
 import '../domain/nip46_session.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
 import 'nip46_connection_qr_sheet.dart';
 import 'nip46_connect_approval_screen.dart';
 
@@ -370,11 +370,11 @@ class _SessionTile extends StatelessWidget {
     final live = session.grants.where((g) => !g.isExpiredAt(now));
     final allowed = [
       for (final g in live)
-        if (g.decision == Nip55PermissionDecision.allow) describe(g),
+        if (g.decision == PermissionDecision.allow) describe(g),
     ];
     final rejected = [
       for (final g in live)
-        if (g.decision == Nip55PermissionDecision.reject) describe(g),
+        if (g.decision == PermissionDecision.reject) describe(g),
     ];
     final parts = [
       if (allowed.isNotEmpty) 'Allowed: ${allowed.join(', ')}',

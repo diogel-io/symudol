@@ -5,8 +5,8 @@ import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/identity/domain/vault_identity.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/requests/domain/nostr_event_draft.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/data/pointycastle_vault_crypto_service.dart';
@@ -380,7 +380,7 @@ void main() {
             identityPubkey: 'pubkey',
             packageName: 'com.example.client',
             scope: const GetPublicKeyScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime(2026, 10, 1),
           ),
         );
@@ -1539,7 +1539,7 @@ void main() {
             identityPubkey: 'pubkey',
             packageName: 'com.example.client',
             scope: const GetPublicKeyScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime(2026, 10, 1),
           ),
         );

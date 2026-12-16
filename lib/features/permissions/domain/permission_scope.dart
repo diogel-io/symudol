@@ -1,5 +1,5 @@
-sealed class Nip55PermissionScope {
-  const Nip55PermissionScope();
+sealed class PermissionScope {
+  const PermissionScope();
 
   String get wire;
   String get label;
@@ -8,7 +8,7 @@ sealed class Nip55PermissionScope {
 
   Map<String, Object?> toJson();
 
-  static Nip55PermissionScope fromJson(Map<String, Object?> json) {
+  static PermissionScope fromJson(Map<String, Object?> json) {
     final type = json['type'] as String?;
     final peerPubkey = json['peerPubkey'] as String?;
     return switch (type) {
@@ -29,7 +29,7 @@ sealed class Nip55PermissionScope {
   }
 }
 
-final class ConnectScope extends Nip55PermissionScope {
+final class ConnectScope extends PermissionScope {
   const ConnectScope();
 
   @override
@@ -42,7 +42,7 @@ final class ConnectScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': wire};
 }
 
-final class SignMessageScope extends Nip55PermissionScope {
+final class SignMessageScope extends PermissionScope {
   const SignMessageScope();
 
   @override
@@ -55,7 +55,7 @@ final class SignMessageScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': wire};
 }
 
-final class GetPublicKeyScope extends Nip55PermissionScope {
+final class GetPublicKeyScope extends PermissionScope {
   const GetPublicKeyScope();
 
   @override
@@ -68,7 +68,7 @@ final class GetPublicKeyScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': wire};
 }
 
-final class SignEventScope extends Nip55PermissionScope {
+final class SignEventScope extends PermissionScope {
   final int? kind;
   // Relay URL for kind 22242 (NIP-42 relay auth). A relay-specific grant only
   // matches auth requests for that relay. A null relay is a wildcard.
@@ -101,7 +101,7 @@ final class SignEventScope extends Nip55PermissionScope {
   };
 }
 
-final class Nip44EncryptScope extends Nip55PermissionScope {
+final class Nip44EncryptScope extends PermissionScope {
   final String? peerPubkey;
   const Nip44EncryptScope([this.peerPubkey]);
 
@@ -115,7 +115,7 @@ final class Nip44EncryptScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': 'nip44_encrypt', 'peerPubkey': peerPubkey};
 }
 
-final class Nip44DecryptScope extends Nip55PermissionScope {
+final class Nip44DecryptScope extends PermissionScope {
   final String? peerPubkey;
   const Nip44DecryptScope([this.peerPubkey]);
 
@@ -132,7 +132,7 @@ final class Nip44DecryptScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': 'nip44_decrypt', 'peerPubkey': peerPubkey};
 }
 
-final class Nip04EncryptScope extends Nip55PermissionScope {
+final class Nip04EncryptScope extends PermissionScope {
   final String? peerPubkey;
   const Nip04EncryptScope([this.peerPubkey]);
 
@@ -146,7 +146,7 @@ final class Nip04EncryptScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': 'nip04_encrypt', 'peerPubkey': peerPubkey};
 }
 
-final class Nip04DecryptScope extends Nip55PermissionScope {
+final class Nip04DecryptScope extends PermissionScope {
   final String? peerPubkey;
   const Nip04DecryptScope([this.peerPubkey]);
 
@@ -163,7 +163,7 @@ final class Nip04DecryptScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': 'nip04_decrypt', 'peerPubkey': peerPubkey};
 }
 
-final class DecryptZapEventScope extends Nip55PermissionScope {
+final class DecryptZapEventScope extends PermissionScope {
   const DecryptZapEventScope();
 
   @override
@@ -179,7 +179,7 @@ final class DecryptZapEventScope extends Nip55PermissionScope {
   Map<String, Object?> toJson() => {'type': wire};
 }
 
-final class UnsupportedScope extends Nip55PermissionScope {
+final class UnsupportedScope extends PermissionScope {
   final String value;
 
   const UnsupportedScope(this.value);
@@ -200,7 +200,7 @@ final class UnsupportedScope extends Nip55PermissionScope {
 /// Normalizes a relay URL for storing and matching kind 22242 grants: trims,
 /// lowercases and strips a trailing slash. The Kotlin
 /// `Nip55PermissionMirror.normalizeRelayUrl` does the same.
-String? normalizeNip55RelayUrl(String? url) {
+String? normalizeRelayUrl(String? url) {
   if (url == null) return null;
   var normalized = url.trim().toLowerCase();
   if (normalized.endsWith('/')) {
@@ -214,16 +214,16 @@ String? normalizeNip55RelayUrl(String? url) {
 /// The shared case table `test/features/nip55/fixtures/permission_matching_cases.json`
 /// is the source of truth for these rules; the Kotlin Nip55PermissionMirror runs
 /// the same cases (diogel-io/symudol#17).
-extension Nip55PermissionScopeMatching on Nip55PermissionScope {
-  bool matches(Nip55PermissionScope requested) {
+extension PermissionScopeMatching on PermissionScope {
+  bool matches(PermissionScope requested) {
     final grant = this;
     if (grant is SignEventScope && requested is SignEventScope) {
       if (grant.kind != null && grant.kind != requested.kind) return false;
       // Relay URL matching for kind 22242 (NIP-42 relay auth):
       // A relay-specific grant only covers that relay; a null relay is a wildcard.
-      final grantRelay = normalizeNip55RelayUrl(grant.relayUrl);
+      final grantRelay = normalizeRelayUrl(grant.relayUrl);
       if (grantRelay != null &&
-          grantRelay != normalizeNip55RelayUrl(requested.relayUrl)) {
+          grantRelay != normalizeRelayUrl(requested.relayUrl)) {
         return false;
       }
       return true;
