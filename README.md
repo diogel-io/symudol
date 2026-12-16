@@ -214,9 +214,9 @@ Both need macOS and Xcode. On Linux, rely on the `ios-build` and `ios-simulator`
 a long time; to check any other branch, start the iOS workflow by hand from the Actions tab.
 Plugins come in through Swift Package Manager, so there is no Podfile.
 
-It isn't a shippable app until the NIP-55 UI is hidden on iOS (#49), the Keychain options are set
-(#51), and the threat model covers iOS. The NIP-55 calls are guarded on iOS (#48), and signing and
-TestFlight are set up (#52).
+It isn't a shippable app until the NIP-55 UI is hidden on iOS (#49) and the threat model covers
+iOS. The NIP-55 calls are guarded on iOS (#48), signing and TestFlight are set up (#52), and the
+Keychain keeps data on this device only, with a reinstall wiping an old vault (#51).
 
 ## Security
 

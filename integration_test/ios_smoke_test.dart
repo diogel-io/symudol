@@ -1,22 +1,27 @@
 // The first-run flow on an iOS simulator, against the real plugins: the
 // Keychain through flutter_secure_storage, Argon2id and secp256k1
-// (diogel-io/symudol#47). CI runs it in the ios-simulator job of
+// (diogel-io/symudol#47), then a reinstall, which must wipe the vault the
+// Keychain kept (#51). CI runs it in the ios-simulator job of
 // .github/workflows/ios.yml. To run it locally, boot a simulator and run:
 //
 //   flutter test integration_test/ios_smoke_test.dart -d <simulator id>
 //
 // It erases the app's stored vault first, so never point it at a device
 // that holds a vault you want to keep.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:symudol/app/app.dart';
 import 'package:symudol/features/accounts/presentation/widgets/create_identity_dialog.dart';
 import 'package:symudol/features/accounts/presentation/widgets/identity_tile.dart';
 import 'package:symudol/features/navigation/presentation/main_navigation_screen.dart';
 import 'package:symudol/features/unlock/presentation/unlock_vault_screen.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'package:symudol/features/vault/data/install_marker.dart';
 import 'package:symudol/features/vault/data/secure_storage_vault_store.dart';
 import 'package:symudol/features/vault/presentation/setup_vault_screen.dart';
 
@@ -86,6 +91,24 @@ void main() {
       final unlocked = container.read(vaultControllerProvider).activeIdentity;
       expect(unlocked?.publicKey, identity.publicKey);
       expect(unlocked?.displayName, _name);
+      expect(tester.takeException(), isNull);
+
+      // A reinstall (#51): the app's container is new, so the install marker
+      // is gone, while the Keychain still holds the vault. A fresh start of
+      // the app must wipe it and show setup.
+      final support = await tester.runAsync(getApplicationSupportDirectory);
+      await tester.runAsync(
+        () => File('${support!.path}/${FileInstallMarker.fileName}').delete(),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(key: UniqueKey(), child: const DiogelApp()),
+      );
+      await _pumpUntil(tester, find.byType(SetupVaultScreen));
+      final wrappedDek = await tester.runAsync(
+        () => SecureStorageVaultStore().getWrappedDek(),
+      );
+      expect(wrappedDek, isNull);
       expect(tester.takeException(), isNull);
     },
     timeout: const Timeout(Duration(minutes: 20)),
