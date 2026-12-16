@@ -6,7 +6,8 @@
 //     --target=integration_test/argon2_bench_test.dart
 //
 // The figures are recorded in documentation/pin-protection.md. CI does not
-// run this: `flutter test` only runs test/.
+// run this: `flutter test` only runs test/, and the iOS simulator job runs
+// only integration_test/ios_smoke_test.dart (#47).
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';

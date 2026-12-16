@@ -77,21 +77,26 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Accounts',
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                  Text(
-                    'Manage your Nostr identities',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: DiogelColors.textSecondary,
+              // Takes the room the button leaves, so a narrow screen or large
+              // text wraps the subtitle rather than overflowing (#47).
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Accounts',
+                      style: Theme.of(context).textTheme.headlineLarge,
                     ),
-                  ),
-                ],
+                    Text(
+                      'Manage your Nostr identities',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: DiogelColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: DiogelSpacing.space2),
               FilledButton.icon(
                 onPressed: () => _showCreateIdentityDialog(context),
                 icon: const Icon(Icons.add, size: 20),
