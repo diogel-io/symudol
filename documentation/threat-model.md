@@ -304,6 +304,8 @@ These are covered by automated tests today, and must stay covered:
    approve) keeps the PIN guarantee; option B (auto-sign remembered permissions) stores the key
    where the extension can read it. The choice is diogel-io/workspace#41, then #60 and #63. This
    model must be extended before iOS ships.
+   On iOS the NIP-55 gateway and native sync are no-ops, so the private key is never passed to a
+   platform channel there (#48).
 2. **NIP-46 for Android 1.0.** Decided in #26 (PR #111): NIP-46 is hidden in release builds unless
    built with `SYMUDOL_ENABLE_NIP46` (`lib/features/nip46/application/nip46_feature.dart:10-11`).
    T17, T19 and T21 are closed (#28, #27, #30).

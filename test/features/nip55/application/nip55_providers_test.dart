@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
+import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
 import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
@@ -85,5 +88,62 @@ void main() {
       container.read(nip55PermissionControllerProvider).grants,
       hasLength(1),
     );
+  });
+
+  group('the gateway on each platform (#48)', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel(Nip55MethodChannelGateway.channelName);
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = [];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+    });
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test('Android uses the method channel', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(
+        container.read(nip55GatewayProvider),
+        isA<Nip55MethodChannelGateway>(),
+      );
+      expect(container.read(nip55NativeSyncProvider).hasNativeSide, isTrue);
+    });
+
+    test('iOS gets a no-op gateway that never calls the channel', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final gateway = container.read(nip55GatewayProvider);
+      expect(gateway, isA<NoopNip55Gateway>());
+      expect(container.read(nip55NativeSyncProvider).hasNativeSide, isFalse);
+
+      gateway.setIncomingIntentHandler((_) {});
+      gateway.setProviderQueryHandler((_) async => null);
+      expect(await gateway.getInitialNip55Intent(), isNull);
+      expect(await gateway.consumeLatestNip55Intent(), isNull);
+      await gateway.completeNip55Intent(requestToken: 't', extras: const {});
+      await gateway.rejectNip55Intent(requestToken: 't', rejected: true);
+      expect(await gateway.getAppIcon('com.example.app'), isNull);
+      expect(
+        await container.read(appIconProvider('com.example.app').future),
+        isNull,
+      );
+
+      expect(calls, isEmpty);
+    });
   });
 }
