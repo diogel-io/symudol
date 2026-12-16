@@ -112,5 +112,8 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       # Named explicitly: integration_test/ also holds the long Argon2 benchmark.
+      # A step limit well inside the job's, so a hung test fails this step rather than the whole
+      # job ending as cancelled.
       - name: Run the iOS smoke test
+        timeout-minutes: 25
         run: flutter test integration_test/ios_smoke_test.dart -d "$SIMULATOR_UDID"

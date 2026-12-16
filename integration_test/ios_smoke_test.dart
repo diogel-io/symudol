@@ -107,10 +107,26 @@ Future<void> _pumpUntil(
   Finder finder, {
   bool gone = false,
 }) async {
-  final deadline = DateTime.now().add(_stepTimeout);
+  final what = '${gone ? 'gone: ' : ''}${finder.describeMatch(Plurality.one)}';
+  final started = DateTime.now();
+  final deadline = started.add(_stepTimeout);
+  var lastReport = started;
+  debugPrint('smoke: waiting for $what');
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 200));
-    if (finder.evaluate().isEmpty == gone) return;
+    if (finder.evaluate().isEmpty == gone) {
+      debugPrint(
+        'smoke: done after ${DateTime.now().difference(started).inSeconds}s',
+      );
+      return;
+    }
+    if (DateTime.now().difference(lastReport) > const Duration(seconds: 30)) {
+      lastReport = DateTime.now();
+      debugPrint(
+        'smoke: still waiting for $what, '
+        '${lastReport.difference(started).inSeconds}s',
+      );
+    }
   }
   fail(
     'Timed out after $_stepTimeout waiting for $finder'
