@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:symudol/features/nip46/domain/nip46_permission_grant.dart';
 import 'package:symudol/features/nip46/domain/nip46_permission_scope.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
 
 void main() {
   final session = Nip46Session(
@@ -43,7 +43,7 @@ void main() {
   group('grants (#28)', () {
     final grant = Nip46PermissionGrant(
       scope: const Nip46SignEventScope(1),
-      decision: Nip55PermissionDecision.allow,
+      decision: PermissionDecision.allow,
       identityPubkey: 'identity',
       createdAt: DateTime.utc(2026, 11, 2),
       expiresAt: DateTime.utc(2026, 11, 2, 8),
@@ -61,7 +61,7 @@ void main() {
 
       final kept = restored.grants.single;
       expect(kept.scope.wire, 'sign_event:1');
-      expect(kept.decision, Nip55PermissionDecision.allow);
+      expect(kept.decision, PermissionDecision.allow);
       expect(kept.identityPubkey, 'identity');
       expect(kept.expiresAt, DateTime.utc(2026, 11, 2, 8));
       expect(restored.requestedScopes.single.wire, 'nip44_encrypt');

@@ -1,10 +1,10 @@
-import 'package:symudol/features/nip55/domain/nip55_permission_parser.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_parser.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('Nip55PermissionParser', () {
-    const parser = Nip55PermissionParser();
+  group('PermissionParser', () {
+    const parser = PermissionParser();
 
     test('parses kind-scoped sign_event', () {
       final parsed = parser.parse('sign_event:1');
@@ -22,7 +22,7 @@ void main() {
       expect((parsed.scopes.single as SignEventScope).kind, isNull);
       expect(
         parsed.warnings,
-        contains(Nip55PermissionParser.broadSignEventWarning),
+        contains(PermissionParser.broadSignEventWarning),
       );
     });
 
@@ -47,7 +47,7 @@ void main() {
     });
 
     test('drops empty permissions without unsupported warning', () {
-      const parser = Nip55PermissionParser();
+      const parser = PermissionParser();
 
       for (final raw in ['', ' ', '[]', '[""]', '[,]', ',,,', '["",""]']) {
         final parsed = parser.parse(raw);
@@ -57,7 +57,7 @@ void main() {
     });
 
     test('does not put unsupported tokens into scopes', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         'unknown_token get_public_key',
       );
 
@@ -73,7 +73,7 @@ void main() {
     test(
       'parses Amethyst style mixed permissions without blank unsupported warning',
       () {
-        final parsed = const Nip55PermissionParser().parse(
+        final parsed = const PermissionParser().parse(
           '["connect","get_public_key","nip04_decrypt",""]',
         );
 
@@ -89,7 +89,7 @@ void main() {
     );
 
     test('recognizes Amber connect permission without unsupported warning', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         'connect get_public_key',
       );
 
@@ -103,7 +103,7 @@ void main() {
     test(
       'recognizes sign_message permission token without unsupported warning',
       () {
-        final parsed = const Nip55PermissionParser().parse(
+        final parsed = const PermissionParser().parse(
           'sign_message get_public_key',
         );
         expect(
@@ -120,7 +120,7 @@ void main() {
     test(
       'parses Amethyst style JSON object array permissions',
       () {
-        final parsed = const Nip55PermissionParser().parse(
+        final parsed = const PermissionParser().parse(
           '[{"type":"sign_event","kind":22242},{"type":"sign_event","kind":31234},'
           '{"type":"nip04_encrypt"},{"type":"nip04_decrypt"},'
           '{"type":"nip44_decrypt"},{"type":"nip44_decrypt"},'
@@ -149,7 +149,7 @@ void main() {
 
     test('parses Dark-Wisp style JSON object array with sign_event kinds', () {
       // Dark-Wisp sends a JSON object array with kind-scoped sign_event entries
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         '[{"type":"sign_event","kind":1},{"type":"sign_event","kind":4},'
         '{"type":"sign_event","kind":22242},'
         '{"type":"nip04_encrypt"},{"type":"nip04_decrypt"}]',
@@ -164,7 +164,7 @@ void main() {
 
     test('parses Primal style JSON object array with nip44 and decrypt_zap_event', () {
       // Primal sends a similar JSON object array, typically nip44 and decrypt_zap_event
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         '[{"type":"get_public_key"},{"type":"sign_event","kind":1},'
         '{"type":"nip44_encrypt"},{"type":"nip44_decrypt"},'
         '{"type":"decrypt_zap_event"}]',
@@ -179,7 +179,7 @@ void main() {
     });
 
     test('ping in permissions is silently ignored without warning', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         'ping get_public_key sign_event:1',
       );
 
@@ -190,7 +190,7 @@ void main() {
     });
 
     test('ping in JSON array is silently ignored', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         '[{"type":"ping"},{"type":"get_public_key"}]',
       );
 
@@ -200,7 +200,7 @@ void main() {
     });
 
     test('kind-scoped sign_event permissions are not widened to broad sign_event', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         'sign_event:1 sign_event:4 sign_event:22242',
       );
 
@@ -213,7 +213,7 @@ void main() {
     });
 
     test('Amber extra permission tokens are warnings only, not scopes', () {
-      final parsed = const Nip55PermissionParser().parse(
+      final parsed = const PermissionParser().parse(
         'encrypt_clear_text decrypt_clear_text encrypt_event decrypt_event encrypt_tag_array decrypt_tag_array get_public_key',
       );
 

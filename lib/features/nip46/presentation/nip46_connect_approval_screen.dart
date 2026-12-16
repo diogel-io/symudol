@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:symudol/app/route_pop.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
@@ -310,7 +310,7 @@ class _PermissionsSection extends StatelessWidget {
 
 class _ActionBar extends StatefulWidget {
   final bool canRemember;
-  final ValueChanged<Nip55ApprovalTimeframe> onApprove;
+  final ValueChanged<ApprovalTimeframe> onApprove;
   final VoidCallback onReject;
   final bool isLoading;
 
@@ -326,7 +326,7 @@ class _ActionBar extends StatefulWidget {
 }
 
 class _ActionBarState extends State<_ActionBar> {
-  Nip55ApprovalTimeframe _timeframe = Nip55ApprovalTimeframe.justOnce;
+  ApprovalTimeframe _timeframe = ApprovalTimeframe.justOnce;
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +358,7 @@ class _ActionBarState extends State<_ActionBar> {
                       : () => widget.onApprove(
                           widget.canRemember
                               ? _timeframe
-                              : Nip55ApprovalTimeframe.justOnce,
+                              : ApprovalTimeframe.justOnce,
                         ),
                   child: const Text('Approve'),
                 ),

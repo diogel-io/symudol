@@ -6,8 +6,8 @@ import 'nip55_client_permission.dart';
 import 'nip55_failure.dart';
 import 'nip55_incoming_request.dart';
 import 'nip55_method.dart';
-import 'nip55_permission_decision.dart';
-import 'nip55_permission_scope.dart';
+import '../../permissions/domain/permission_decision.dart';
+import '../../permissions/domain/permission_scope.dart';
 import 'symudol_package.dart';
 
 sealed class Nip55ApprovalDecision {
@@ -86,7 +86,7 @@ class Nip55ApprovalPolicy {
     );
 
     for (final grant in matching) {
-      if (grant.decision == Nip55PermissionDecision.reject) {
+      if (grant.decision == PermissionDecision.reject) {
         return AutoReject(grant, 'User remembered rejection for this client.');
       }
     }
@@ -102,7 +102,7 @@ class Nip55ApprovalPolicy {
     }
 
     for (final grant in matching) {
-      if (grant.decision == Nip55PermissionDecision.allow) {
+      if (grant.decision == PermissionDecision.allow) {
         return AutoAllow(grant);
       }
     }
@@ -113,7 +113,7 @@ class Nip55ApprovalPolicy {
     );
   }
 
-  Nip55PermissionScope _scopeFor(Nip55IncomingRequest request) {
+  PermissionScope _scopeFor(Nip55IncomingRequest request) {
     if (request.method == Nip55Method.getPublicKey) {
       return const GetPublicKeyScope();
     }
@@ -129,7 +129,7 @@ class Nip55ApprovalPolicy {
             if (tag is List && tag.length >= 2 && tag[0] == 'relay') {
               final url = tag[1];
               if (url is String) {
-                relayUrl = normalizeNip55RelayUrl(url);
+                relayUrl = normalizeRelayUrl(url);
                 break;
               }
             }
@@ -153,7 +153,7 @@ class Nip55ApprovalPolicy {
   }
 
   String _reviewReasonFor(
-    Nip55PermissionScope scope,
+    PermissionScope scope,
     Nip55ClientIdentity clientIdentity,
   ) {
     if (scope is SignEventScope && scope.kind == null) {

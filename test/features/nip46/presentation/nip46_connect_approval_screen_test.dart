@@ -2,7 +2,7 @@ import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connect_approval_screen.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
@@ -26,11 +26,11 @@ class _RecordingController extends Nip46Controller {
         crypto: DartNip46Crypto(const DartNostrCryptoService()),
       );
 
-  final List<Nip55ApprovalTimeframe> approvedWith = [];
+  final List<ApprovalTimeframe> approvedWith = [];
 
   @override
   Future<void> approveConnection({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async => approvedWith.add(timeframe);
 }
 
@@ -143,7 +143,7 @@ void main() {
       await tester.tap(find.text('Approve'));
       await tester.pump();
 
-      expect(controller.approvedWith, [Nip55ApprovalTimeframe.always]);
+      expect(controller.approvedWith, [ApprovalTimeframe.always]);
       await controller.rejectConnection();
     });
 
@@ -156,7 +156,7 @@ void main() {
       await tester.tap(find.text('Approve'));
       await tester.pump();
 
-      expect(controller.approvedWith, [Nip55ApprovalTimeframe.justOnce]);
+      expect(controller.approvedWith, [ApprovalTimeframe.justOnce]);
       await controller.rejectConnection();
     });
   });

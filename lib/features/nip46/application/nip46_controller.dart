@@ -4,9 +4,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:symudol/app/diogel_log.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_parser.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_parser.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/requests/domain/self_decrypt.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_exceptions.dart';
@@ -280,7 +281,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// asked for are remembered as allow grants for the active identity, except
   /// a broad sign_event, which is reviewed every time (#28).
   Future<void> approveConnection({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final pending = state.pendingApproval;
     if (pending == null) return;
@@ -292,11 +293,11 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     final identity = _vaultService.activeIdentity?.publicKey;
     final expiresAt = _expiresAtFor(timeframe);
     final grants = [
-      if (identity != null && timeframe != Nip55ApprovalTimeframe.justOnce)
+      if (identity != null && timeframe != ApprovalTimeframe.justOnce)
         for (final scope in pending.requestedScopes)
           Nip46PermissionGrant(
             scope: scope,
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             identityPubkey: identity,
             createdAt: _now(),
             expiresAt: expiresAt,
@@ -395,7 +396,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// A [timeframe] other than just once remembers the decision (#28).
   Future<void> approveMethodRequest(
     String key, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final pending = _takePendingMethodRequest(key);
     if (pending == null) return;
@@ -415,7 +416,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
     await _rememberDecision(
       pending,
-      Nip55PermissionDecision.allow,
+      PermissionDecision.allow,
       timeframe,
     );
     await _dispatchMethod(
@@ -429,7 +430,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// A [timeframe] other than just once remembers the rejection (#28).
   Future<void> rejectMethodRequest(
     String key, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final pending = _takePendingMethodRequest(key);
     if (pending == null) return;
@@ -438,7 +439,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
     await _rememberDecision(
       pending,
-      Nip55PermissionDecision.reject,
+      PermissionDecision.reject,
       timeframe,
     );
     await _publishErrorResponse(
@@ -453,10 +454,10 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// Nothing is saved just once, or for a broad sign_event allow.
   Future<void> _rememberDecision(
     Nip46PendingMethodRequest pending,
-    Nip55PermissionDecision decision,
-    Nip55ApprovalTimeframe timeframe,
+    PermissionDecision decision,
+    ApprovalTimeframe timeframe,
   ) async {
-    if (timeframe == Nip55ApprovalTimeframe.justOnce) return;
+    if (timeframe == ApprovalTimeframe.justOnce) return;
     // A self-decrypt is decided once: a grant would cover every decrypt
     // (GHSA-3626-rh3h-mqfg).
     if (isSelfDecrypt(
@@ -491,7 +492,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       // an earlier allow for the same scope in force. The next successful
       // save of this session stores it.
       final latest = _sessionById(session.id);
-      if (decision == Nip55PermissionDecision.reject && latest != null) {
+      if (decision == PermissionDecision.reject && latest != null) {
         final rejected = latest.copyWith(
           grants: _withGrant(latest.grants, grant),
         );
@@ -534,12 +535,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     return Nip46ApprovalPolicy.scopeFor(request.method, kind);
   }
 
-  DateTime? _expiresAtFor(Nip55ApprovalTimeframe timeframe) =>
+  DateTime? _expiresAtFor(ApprovalTimeframe timeframe) =>
       switch (timeframe) {
-        Nip55ApprovalTimeframe.justOnce => null,
-        Nip55ApprovalTimeframe.eightHours =>
+        ApprovalTimeframe.justOnce => null,
+        ApprovalTimeframe.eightHours =>
           _now().add(const Duration(hours: 8)),
-        Nip55ApprovalTimeframe.always => null,
+        ApprovalTimeframe.always => null,
       };
 
   /// Removes the queued request with [key] and cancels its timeout.
@@ -1668,19 +1669,18 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// separated), from a connect request or a nostrconnect:// URI.
   List<Nip46PermissionScope> _requestedScopes(String? perms) {
     if (perms == null || perms.isEmpty) return const [];
-    return const Nip55PermissionParser()
+    return const PermissionParser()
         .parse(perms)
         .scopes
-        .map(_nip55ScopeToNip46)
+        .map(_toNip46Scope)
         .whereType<Nip46PermissionScope>()
         .toList();
   }
 
-  Nip46PermissionScope? _nip55ScopeToNip46(dynamic nip55Scope) {
-    // Map Nip55PermissionScope wire names to Nip46PermissionScope equivalents.
-    // Both use the same wire name format.
-    final wire = (nip55Scope?.wire as String?) ?? '';
-    return switch (wire) {
+  /// The NIP-46 scope for a parsed [PermissionScope], by its wire name, which
+  /// both use. A scope NIP-46 doesn't grant is dropped.
+  Nip46PermissionScope? _toNip46Scope(PermissionScope scope) {
+    return switch (scope.wire) {
       'get_public_key' => const Nip46GetPublicKeyScope(),
       'sign_event' => const Nip46SignEventScope(),
       String s when s.startsWith('sign_event:') =>

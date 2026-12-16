@@ -1,5 +1,5 @@
-import 'nip55_permission_decision.dart';
-import 'nip55_permission_scope.dart';
+import '../../permissions/domain/permission_decision.dart';
+import '../../permissions/domain/permission_scope.dart';
 
 /// A grant's certificate when the caller's could not be read: matches no
 /// caller. The Kotlin `Nip55PermissionMirror.UNRESOLVED_CERTIFICATE` is the
@@ -11,8 +11,8 @@ class Nip55PermissionGrant {
   final String identityPubkey;
   final String? packageName;
   final String? certificateSha256;
-  final Nip55PermissionScope scope;
-  final Nip55PermissionDecision decision;
+  final PermissionScope scope;
+  final PermissionDecision decision;
   final DateTime createdAt;
   final DateTime? lastUsedAt;
   final DateTime? expiresAt;
@@ -39,7 +39,7 @@ class Nip55PermissionGrant {
   /// sent it to review (diogel-io/symudol#5). A broad reject is kept: refusing
   /// everything for an app is safe.
   bool get isRememberable =>
-      !(decision == Nip55PermissionDecision.allow && scope.isBroad);
+      !(decision == PermissionDecision.allow && scope.isBroad);
 
   /// Whether the grant is tied to the caller's signing certificate. One that
   /// isn't, from before certificates were recorded or with a certificate that
@@ -94,10 +94,10 @@ class Nip55PermissionGrant {
       certificateSha256: json.containsKey('certificateSha256')
           ? json['certificateSha256'] as String? ?? nip55UnresolvedCertificate
           : null,
-      scope: Nip55PermissionScope.fromJson(
+      scope: PermissionScope.fromJson(
         (json['scope'] as Map).cast<String, Object?>(),
       ),
-      decision: Nip55PermissionDecision.values.byName(
+      decision: PermissionDecision.values.byName(
         json['decision'] as String,
       ),
       createdAt: DateTime.parse(json['createdAt'] as String),

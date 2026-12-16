@@ -6,13 +6,13 @@ import 'package:symudol/features/nip55/application/nip55_controller.dart';
 import 'package:symudol/features/nip55/application/nip55_permission_controller.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
-import 'package:symudol/features/nip55/domain/nip55_approval_timeframe.dart';
+import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
 import 'package:symudol/features/nip55/domain/nip55_incoming_request.dart';
 import 'package:symudol/features/nip55/domain/nip55_intent_parser.dart';
 import 'package:symudol/features/nip55/domain/nip55_method.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:symudol/features/requests/application/request_controller.dart';
 import 'package:symudol/features/requests/application/request_providers.dart';
 import 'package:symudol/features/requests/data/real_signer_service.dart';
@@ -214,14 +214,14 @@ void main() {
 
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, hasLength(1));
         final grant = permissionStore.grants.single;
         expect(grant.packageName, 'com.example.app');
         expect(grant.certificateSha256, 'AA:BB');
-        expect(grant.decision, Nip55PermissionDecision.allow);
+        expect(grant.decision, PermissionDecision.allow);
         expect(grant.scope, isA<SignEventScope>());
         expect((grant.scope as SignEventScope).kind, 1);
         expect(grant.expiresAt, isNull);
@@ -255,7 +255,7 @@ void main() {
         );
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, isEmpty);
@@ -285,13 +285,13 @@ void main() {
         await requestController.rejectRequest(request.id);
         await permissionController.rejectSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, hasLength(1));
         expect(
           permissionStore.grants.single.decision,
-          Nip55PermissionDecision.reject,
+          PermissionDecision.reject,
         );
         expect(gateway.rejectedToken, 'token-external-id');
       },
@@ -322,7 +322,7 @@ void main() {
 
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, isEmpty);
@@ -341,7 +341,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -376,7 +376,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(22242),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -417,7 +417,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(22242),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -493,7 +493,7 @@ void main() {
 
         await permissionController.approveSigningRequest(
           first.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(
@@ -576,7 +576,7 @@ void main() {
         final first = requestController.state.requests.single;
         await permissionController.approveSigningRequest(
           first.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, hasLength(1));
@@ -877,14 +877,14 @@ void main() {
       });
 
       await permissionController.approvePublicKeyRequest(
-        timeframe: Nip55ApprovalTimeframe.always,
+        timeframe: ApprovalTimeframe.always,
       );
 
       expect(permissionStore.grants, hasLength(1));
       expect(permissionStore.grants.single.scope, isA<GetPublicKeyScope>());
       expect(
         permissionStore.grants.single.decision,
-        Nip55PermissionDecision.allow,
+        PermissionDecision.allow,
       );
       expect(permissionStore.grants.single.expiresAt, isNull);
       expect(gateway.completedToken, 'pk-token');
@@ -923,7 +923,7 @@ void main() {
 
         await nip55.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(trustedApps.state.grants, hasLength(1));
@@ -940,7 +940,7 @@ void main() {
         });
 
         await nip55.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(trustedApps.state.grants, hasLength(1));
@@ -955,7 +955,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime(2026, 1, 1),
           ),
         );
@@ -985,7 +985,7 @@ void main() {
         });
 
         await nip55.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(gateway.completedToken, 'pk-token');
@@ -1021,7 +1021,7 @@ void main() {
             });
 
             await controller.approvePublicKeyRequest(
-              timeframe: Nip55ApprovalTimeframe.always,
+              timeframe: ApprovalTimeframe.always,
             );
 
             final signScopes = store.grants
@@ -1102,7 +1102,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -1129,7 +1129,7 @@ void main() {
           identityPubkey: 'pk',
           packageName: 'com.example.app',
           scope: const SignEventScope(),
-          decision: Nip55PermissionDecision.reject,
+          decision: PermissionDecision.reject,
           createdAt: DateTime(2026),
         );
         expect(grant.isRememberable, isTrue);
@@ -1139,7 +1139,7 @@ void main() {
             identityPubkey: 'pk',
             packageName: 'com.example.app',
             scope: const SignEventScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime(2026),
           ).isRememberable,
           isFalse,
@@ -1173,7 +1173,7 @@ void main() {
           });
           expect(controller.canSelectTimeframeForPendingPublicKeyRequest(), isFalse);
           await controller.approvePublicKeyRequest(
-            timeframe: Nip55ApprovalTimeframe.always,
+            timeframe: ApprovalTimeframe.always,
           );
 
           await controller.handleRawIntent({
@@ -1185,7 +1185,7 @@ void main() {
           });
           expect(controller.canSelectTimeframeForPendingCryptoRequest(), isFalse);
           await controller.approveCryptoRequest(
-            timeframe: Nip55ApprovalTimeframe.always,
+            timeframe: ApprovalTimeframe.always,
           );
 
           await controller.handleRawIntent({
@@ -1199,7 +1199,7 @@ void main() {
           );
           await controller.approveSigningRequest(
             requestId,
-            timeframe: Nip55ApprovalTimeframe.always,
+            timeframe: ApprovalTimeframe.always,
           );
 
           expect(store.grants, isEmpty);
@@ -1226,11 +1226,11 @@ void main() {
         final before = DateTime.now();
 
         await controller.rejectPublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         final expiresAt = store.grants.single.expiresAt;
-        expect(store.grants.single.decision, Nip55PermissionDecision.reject);
+        expect(store.grants.single.decision, PermissionDecision.reject);
         expect(expiresAt, isNotNull);
         expect(
           expiresAt!.isAfter(before.add(const Duration(hours: 7))),
@@ -1261,7 +1261,7 @@ void main() {
 
         await controller.rejectSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         expect(store.grants.single.expiresAt, isNotNull);
@@ -1284,7 +1284,7 @@ void main() {
         });
 
         await controller.rejectPublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(store.grants.single.expiresAt, isNull);
@@ -1525,7 +1525,7 @@ void main() {
       expect(permissionController.canRememberPendingCryptoRequest(), isTrue);
 
       await permissionController.approveCryptoRequest(
-        timeframe: Nip55ApprovalTimeframe.always,
+        timeframe: ApprovalTimeframe.always,
       );
 
       expect(gateway.completedExtras?['result'], 'secret');
@@ -1541,8 +1541,8 @@ void main() {
       );
 
       Nip55PermissionGrant decryptGrant(
-        Nip55PermissionScope scope, {
-        Nip55PermissionDecision decision = Nip55PermissionDecision.allow,
+        PermissionScope scope, {
+        PermissionDecision decision = PermissionDecision.allow,
       }) => Nip55PermissionGrant(
         id: 'grant-${scope.runtimeType}-${decision.name}',
         identityPubkey: vaultController.state.activeIdentity!.publicKey,
@@ -1596,12 +1596,12 @@ void main() {
       for (final (type, scope, encrypt) in [
         (
           'nip44_decrypt',
-          const Nip44DecryptScope(null) as Nip55PermissionScope,
+          const Nip44DecryptScope(null) as PermissionScope,
           selfNip44,
         ),
         (
           'nip04_decrypt',
-          const Nip04DecryptScope(null) as Nip55PermissionScope,
+          const Nip04DecryptScope(null) as PermissionScope,
           selfNip04,
         ),
       ]) {
@@ -1641,7 +1641,7 @@ void main() {
         test('$type: a remembered reject still answers it', () async {
           final store = FakeNip55PermissionStore()
             ..grants.addAll([
-              decryptGrant(scope, decision: Nip55PermissionDecision.reject),
+              decryptGrant(scope, decision: PermissionDecision.reject),
               decryptGrant(scope),
             ]);
           final c = withStore(store);
@@ -1701,7 +1701,7 @@ void main() {
             peer: self,
           ),
         );
-        await c.approveCryptoRequest(timeframe: Nip55ApprovalTimeframe.always);
+        await c.approveCryptoRequest(timeframe: ApprovalTimeframe.always);
 
         expect(gateway.completedExtras?['result'], 'first');
         expect(store.grants, isEmpty);
@@ -1732,7 +1732,7 @@ void main() {
             peer: self,
           ),
         );
-        await c.rejectCryptoRequest(timeframe: Nip55ApprovalTimeframe.always);
+        await c.rejectCryptoRequest(timeframe: ApprovalTimeframe.always);
 
         expect(gateway.rejectedToken, 'self-decrypt-token');
         expect(store.grants, isEmpty);
@@ -1777,7 +1777,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: Nip04DecryptScope(bob.public),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -1848,7 +1848,7 @@ void main() {
       expect(permissionController.canRememberPendingCryptoRequest(), isTrue);
 
       await permissionController.approveCryptoRequest(
-        timeframe: Nip55ApprovalTimeframe.always,
+        timeframe: ApprovalTimeframe.always,
       );
 
       expect(gateway.completedExtras?['result'], isNotNull);
@@ -1889,7 +1889,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const DecryptZapEventScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -1946,7 +1946,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const Nip04DecryptScope(null),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -2036,7 +2036,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -2106,7 +2106,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -2148,7 +2148,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const Nip44EncryptScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -2194,7 +2194,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignMessageScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -2239,7 +2239,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignMessageScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 5, 1),
           ),
         );
@@ -2364,7 +2364,7 @@ void main() {
 
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.justOnce,
+          timeframe: ApprovalTimeframe.justOnce,
         );
 
         expect(permissionStore.grants, isEmpty);
@@ -2395,7 +2395,7 @@ void main() {
 
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         expect(permissionStore.grants, hasLength(1));
@@ -2430,7 +2430,7 @@ void main() {
 
         await permissionController.approveSigningRequest(
           request.id,
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         expect(permissionStore.grants, hasLength(1));
@@ -2449,7 +2449,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const GetPublicKeyScope(),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
             expiresAt: DateTime.now().add(const Duration(hours: 8)),
           ),
@@ -2487,7 +2487,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(1),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.utc(2026, 6, 1),
             // Saved 9 hours ago, already expired.
             expiresAt: past,
@@ -2524,7 +2524,7 @@ void main() {
             packageName: 'com.example.app',
             certificateSha256: 'AA:BB',
             scope: const SignEventScope(null),
-            decision: Nip55PermissionDecision.allow,
+            decision: PermissionDecision.allow,
             createdAt: DateTime.now(),
           ),
         );
@@ -2576,7 +2576,7 @@ void main() {
         });
 
         await permissionController.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         // One get_public_key grant + 8 connect-time permission grants
@@ -2619,7 +2619,7 @@ void main() {
         });
 
         await permissionController.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.justOnce,
+          timeframe: ApprovalTimeframe.justOnce,
         );
 
         expect(permissionStore.grants, isEmpty);
@@ -2649,7 +2649,7 @@ void main() {
         });
 
         await permissionController.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.eightHours,
+          timeframe: ApprovalTimeframe.eightHours,
         );
 
         final expectedExpiry = fixedNow.add(const Duration(hours: 8));
@@ -2682,7 +2682,7 @@ void main() {
         });
 
         await permissionController.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         // Only get_public_key is saved; ping is stateless and ignored
@@ -2712,7 +2712,7 @@ void main() {
         });
 
         await permissionController.approvePublicKeyRequest(
-          timeframe: Nip55ApprovalTimeframe.always,
+          timeframe: ApprovalTimeframe.always,
         );
 
         // unknown_token is not saved; get_public_key is

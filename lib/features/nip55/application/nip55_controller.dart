@@ -24,11 +24,11 @@ import '../domain/nip55_incoming_request.dart';
 import '../domain/nip55_intent_parser.dart';
 import '../domain/nip55_method.dart';
 import '../domain/nip55_payload.dart';
-import '../domain/nip55_approval_timeframe.dart';
-import '../domain/nip55_permission_decision.dart';
-import '../domain/nip55_permission_scope.dart';
+import '../../permissions/domain/approval_timeframe.dart';
+import '../../permissions/domain/permission_decision.dart';
+import '../../permissions/domain/permission_scope.dart';
 import '../domain/nip55_permission_store.dart';
-import '../domain/nip55_permission_parser.dart';
+import '../../permissions/domain/permission_parser.dart';
 import '../domain/nip55_response_builder.dart';
 import '../domain/symudol_package.dart';
 import 'nip55_request_mapper.dart';
@@ -758,7 +758,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   }
 
   Future<void> approvePublicKeyRequest({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final request = state.pendingPublicKeyRequest;
     final activeIdentity = _vaultController.state.activeIdentity;
@@ -767,13 +767,13 @@ class Nip55Controller extends StateNotifier<Nip55State> {
     // Enter loading state to prevent duplicate submissions
     state = state.copyWith(isLoading: true);
 
-    if (timeframe != Nip55ApprovalTimeframe.justOnce) {
+    if (timeframe != ApprovalTimeframe.justOnce) {
       final expiresAt = _expiresAtFor(timeframe);
       await _saveGrant(
         incoming: request,
         identityPubkey: activeIdentity.publicKey,
         scope: const GetPublicKeyScope(),
-        decision: Nip55PermissionDecision.allow,
+        decision: PermissionDecision.allow,
         expiresAt: expiresAt,
       );
       await _saveConnectTimePermissions(
@@ -795,7 +795,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
       clearPendingPublicKeyRequest: true,
       clearPendingCryptoRequest: true,
       clearPendingSigningRequestId: true,
-      lastSuccessMessage: timeframe != Nip55ApprovalTimeframe.justOnce
+      lastSuccessMessage: timeframe != ApprovalTimeframe.justOnce
           ? 'Public key shared and permission remembered.'
           : 'Public key shared with requesting Android app.',
       isLoading: false,
@@ -805,9 +805,9 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   /// [timeframe] is what the user chose: a remembered rejection gets the same
   /// expiry an approval would, so "8 hours" ends after 8 hours (#5).
   Future<void> rejectPublicKeyRequest({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
-    final remember = timeframe != Nip55ApprovalTimeframe.justOnce;
+    final remember = timeframe != ApprovalTimeframe.justOnce;
     final request = state.pendingPublicKeyRequest;
     final activeIdentity = _vaultController.state.activeIdentity;
     if (request == null) return;
@@ -820,7 +820,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
         incoming: request,
         identityPubkey: activeIdentity.publicKey,
         scope: const GetPublicKeyScope(),
-        decision: Nip55PermissionDecision.reject,
+        decision: PermissionDecision.reject,
         expiresAt: _expiresAtFor(timeframe),
       );
     }
@@ -837,7 +837,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   }
 
   Future<void> approveCryptoRequest({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final request = state.pendingCryptoRequest;
     if (request == null) return;
@@ -875,9 +875,9 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   /// [timeframe] is what the user chose: a remembered rejection gets the same
   /// expiry an approval would, so "8 hours" ends after 8 hours (#5).
   Future<void> rejectCryptoRequest({
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
-    final remember = timeframe != Nip55ApprovalTimeframe.justOnce;
+    final remember = timeframe != ApprovalTimeframe.justOnce;
     final request = state.pendingCryptoRequest;
     if (request == null) return;
 
@@ -892,7 +892,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
         incoming: request,
         identityPubkey: activeIdentity.publicKey,
         scope: _scopeFor(request),
-        decision: Nip55PermissionDecision.reject,
+        decision: PermissionDecision.reject,
         expiresAt: _expiresAtFor(timeframe),
       );
     }
@@ -910,20 +910,20 @@ class Nip55Controller extends StateNotifier<Nip55State> {
 
   Future<void> _completeCryptoOperation(
     Nip55IncomingRequest request, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final activeIdentity = _vaultController.state.activeIdentity;
     if (activeIdentity == null) {
       throw const Nip55Failure('Select an identity before completing request.');
     }
     final result = await _cryptoResult(request, activeIdentity.localId);
-    if (timeframe != Nip55ApprovalTimeframe.justOnce &&
+    if (timeframe != ApprovalTimeframe.justOnce &&
         _canRememberCryptoRequest(request)) {
       await _saveGrant(
         incoming: request,
         identityPubkey: activeIdentity.publicKey,
         scope: _scopeFor(request),
-        decision: Nip55PermissionDecision.allow,
+        decision: PermissionDecision.allow,
         expiresAt: _expiresAtFor(timeframe),
       );
     }
@@ -1028,7 +1028,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
 
   Future<void> approveSigningRequest(
     String requestId, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     if (state.pendingSigningRequestId != requestId) return;
     final incoming = state.pendingIncoming;
@@ -1038,14 +1038,14 @@ class Nip55Controller extends StateNotifier<Nip55State> {
     await _requestController.approveRequest(requestId);
     final signedEvent = _requestController.state.signedEvents[requestId];
 
-    final remember = timeframe != Nip55ApprovalTimeframe.justOnce;
+    final remember = timeframe != ApprovalTimeframe.justOnce;
     if (remember && signedEvent != null) {
       try {
         await _saveGrant(
           incoming: incoming,
           identityPubkey: activeIdentity.publicKey,
           scope: _scopeFor(incoming),
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           expiresAt: _expiresAtFor(timeframe),
         );
       } catch (e) {
@@ -1163,9 +1163,9 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   /// expiry an approval would, so "8 hours" ends after 8 hours (#5).
   Future<void> rejectSigningRequest(
     String requestId, {
-    Nip55ApprovalTimeframe timeframe = Nip55ApprovalTimeframe.justOnce,
+    ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
-    final remember = timeframe != Nip55ApprovalTimeframe.justOnce;
+    final remember = timeframe != ApprovalTimeframe.justOnce;
     if (state.pendingSigningRequestId != requestId) return;
     final incoming = state.pendingIncoming;
     if (incoming == null) return;
@@ -1175,7 +1175,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
         incoming: incoming,
         identityPubkey: activeIdentity.publicKey,
         scope: _scopeFor(incoming),
-        decision: Nip55PermissionDecision.reject,
+        decision: PermissionDecision.reject,
         expiresAt: _expiresAtFor(timeframe),
       );
     }
@@ -1275,19 +1275,19 @@ class Nip55Controller extends StateNotifier<Nip55State> {
     );
   }
 
-  DateTime? _expiresAtFor(Nip55ApprovalTimeframe timeframe) =>
+  DateTime? _expiresAtFor(ApprovalTimeframe timeframe) =>
       switch (timeframe) {
-        Nip55ApprovalTimeframe.justOnce => null,
-        Nip55ApprovalTimeframe.eightHours =>
+        ApprovalTimeframe.justOnce => null,
+        ApprovalTimeframe.eightHours =>
           _now().add(const Duration(hours: 8)),
-        Nip55ApprovalTimeframe.always => null,
+        ApprovalTimeframe.always => null,
       };
 
   Future<void> _saveGrant({
     required Nip55IncomingRequest incoming,
     required String identityPubkey,
-    required Nip55PermissionScope scope,
-    required Nip55PermissionDecision decision,
+    required PermissionScope scope,
+    required PermissionDecision decision,
     DateTime? expiresAt,
   }) async {
     final store = _permissionStore;
@@ -1340,7 +1340,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
   }) async {
     final permissions = incoming.permissions;
     if (permissions == null || permissions.trim().isEmpty) return;
-    final parsed = const Nip55PermissionParser().parse(permissions);
+    final parsed = const PermissionParser().parse(permissions);
     for (final scope in parsed.scopes) {
       if (scope is UnsupportedScope) continue;
       if (scope is GetPublicKeyScope) continue; // already saved by caller
@@ -1349,7 +1349,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
           incoming: incoming,
           identityPubkey: identityPubkey,
           scope: scope,
-          decision: Nip55PermissionDecision.allow,
+          decision: PermissionDecision.allow,
           expiresAt: expiresAt,
         );
       } catch (e) {
@@ -1385,7 +1385,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
     }
   }
 
-  Nip55PermissionScope _scopeFor(Nip55IncomingRequest incoming) {
+  PermissionScope _scopeFor(Nip55IncomingRequest incoming) {
     if (incoming.method == Nip55Method.getPublicKey) {
       return const GetPublicKeyScope();
     }

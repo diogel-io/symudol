@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:symudol/features/nip55/data/secure_storage_nip55_permission_store.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_scope.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_scope.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,8 +12,8 @@ const _key = 'nip55_permission_grants_v1';
 
 Nip55PermissionGrant _grant(
   String id,
-  Nip55PermissionScope scope,
-  Nip55PermissionDecision decision, {
+  PermissionScope scope,
+  PermissionDecision decision, {
   String packageName = 'com.example.app',
 }) => Nip55PermissionGrant(
   id: id,
@@ -34,17 +34,17 @@ void main() {
         _grant(
           'broad-allow',
           const SignEventScope(),
-          Nip55PermissionDecision.allow,
+          PermissionDecision.allow,
         ),
         _grant(
           'kind-1',
           const SignEventScope(1),
-          Nip55PermissionDecision.allow,
+          PermissionDecision.allow,
         ),
         _grant(
           'broad-reject',
           const SignEventScope(),
-          Nip55PermissionDecision.reject,
+          PermissionDecision.reject,
         ),
       ];
       FlutterSecureStorage.setMockInitialValues({
@@ -74,18 +74,18 @@ void main() {
       _grant(
         'broad-allow',
         const SignEventScope(),
-        Nip55PermissionDecision.allow,
+        PermissionDecision.allow,
       ),
     );
     await store.saveGrant(
       _grant(
         'broad-reject',
         const SignEventScope(),
-        Nip55PermissionDecision.reject,
+        PermissionDecision.reject,
       ),
     );
     await store.saveGrant(
-      _grant('kind-1', const SignEventScope(1), Nip55PermissionDecision.allow),
+      _grant('kind-1', const SignEventScope(1), PermissionDecision.allow),
     );
 
     final ids = (await store.listGrants()).map((grant) => grant.id);
@@ -98,10 +98,10 @@ void main() {
       _grant(
         'own',
         const SignEventScope(1),
-        Nip55PermissionDecision.allow,
+        PermissionDecision.allow,
         packageName: 'io.diogel.symudol',
       ),
-      _grant('kind-1', const SignEventScope(1), Nip55PermissionDecision.allow),
+      _grant('kind-1', const SignEventScope(1), PermissionDecision.allow),
     ];
     FlutterSecureStorage.setMockInitialValues({
       _key: jsonEncode(stored.map((grant) => grant.toJson()).toList()),
@@ -120,7 +120,7 @@ void main() {
       storage: const FlutterSecureStorage(),
     );
 
-    for (final decision in Nip55PermissionDecision.values) {
+    for (final decision in PermissionDecision.values) {
       await store.saveGrant(
         _grant(
           'own-${decision.name}',

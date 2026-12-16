@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/tokens.dart';
 import '../../nip55/application/nip55_providers.dart';
 import '../../nip55/domain/nip55_client_permission.dart';
-import '../../nip55/domain/nip55_permission_decision.dart';
+import '../../permissions/domain/permission_decision.dart';
 
 class TrustedAppsScreen extends ConsumerStatefulWidget {
   const TrustedAppsScreen({super.key});
@@ -252,17 +252,17 @@ class _TrustedAppCard extends StatelessWidget {
 
   IconData _iconFor(Nip55PermissionGrant grant) {
     return switch (grant.decision) {
-      Nip55PermissionDecision.allow => Icons.check_circle_outline,
-      Nip55PermissionDecision.reject => Icons.block_outlined,
-      Nip55PermissionDecision.ask => Icons.help_outline,
+      PermissionDecision.allow => Icons.check_circle_outline,
+      PermissionDecision.reject => Icons.block_outlined,
+      PermissionDecision.ask => Icons.help_outline,
     };
   }
 
   String _decisionLabel(Nip55PermissionGrant grant) {
     return switch (grant.decision) {
-      Nip55PermissionDecision.allow => 'Allowed',
-      Nip55PermissionDecision.reject => 'Rejected',
-      Nip55PermissionDecision.ask => 'Ask every time',
+      PermissionDecision.allow => 'Allowed',
+      PermissionDecision.reject => 'Rejected',
+      PermissionDecision.ask => 'Ask every time',
     };
   }
 

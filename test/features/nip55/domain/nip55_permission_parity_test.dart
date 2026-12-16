@@ -43,14 +43,14 @@ void main() {
         for (final g in (c['grants'] as List).cast<Map<String, Object?>>())
           (g['scope'] as Map)['type'],
     };
-    // Every type Nip55PermissionScope.fromJson reads, from its source, so a
+    // Every type PermissionScope.fromJson reads, from its source, so a
     // new scope fails here until the table has cases for it. Anything else is
     // read as unsupported.
     final source = File(
-      'lib/features/nip55/domain/nip55_permission_scope.dart',
+      'lib/features/permissions/domain/permission_scope.dart',
     ).readAsStringSync();
     final fromJson = source.substring(
-      source.indexOf('static Nip55PermissionScope fromJson'),
+      source.indexOf('static PermissionScope fromJson'),
       source.indexOf('_ => UnsupportedScope('),
     );
     final types = {

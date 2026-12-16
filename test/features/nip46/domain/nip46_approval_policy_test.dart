@@ -3,7 +3,7 @@ import 'package:symudol/features/nip46/domain/nip46_method.dart';
 import 'package:symudol/features/nip46/domain/nip46_permission_grant.dart';
 import 'package:symudol/features/nip46/domain/nip46_permission_scope.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
-import 'package:symudol/features/nip55/domain/nip55_permission_decision.dart';
+import 'package:symudol/features/permissions/domain/permission_decision.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,7 +19,7 @@ void main() {
   /// A remembered decision on [scope] for [identity] (the active one).
   Nip46PermissionGrant grant(
     Nip46PermissionScope scope, {
-    Nip55PermissionDecision decision = Nip55PermissionDecision.allow,
+    PermissionDecision decision = PermissionDecision.allow,
     String identity = pubkey,
     DateTime? expiresAt,
   }) => Nip46PermissionGrant(
@@ -157,7 +157,7 @@ void main() {
         grants: [
           grant(
             const Nip46SignEventScope(),
-            decision: Nip55PermissionDecision.reject,
+            decision: PermissionDecision.reject,
           ),
         ],
       );
@@ -172,7 +172,7 @@ void main() {
           grant(const Nip46SignEventScope(1)),
           grant(
             const Nip46SignEventScope(1),
-            decision: Nip55PermissionDecision.reject,
+            decision: PermissionDecision.reject,
           ),
         ],
       );
@@ -321,7 +321,7 @@ void main() {
         final result = decrypt(
           method,
           activeSession(
-            grants: [grant(scope, decision: Nip55PermissionDecision.reject)],
+            grants: [grant(scope, decision: PermissionDecision.reject)],
           ),
         );
 
