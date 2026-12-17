@@ -6,6 +6,7 @@ import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart'
 import 'package:symudol/features/nip46/domain/nip46_request.dart';
 import 'package:symudol/features/nip55/application/nip55_controller.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/nip55/application/nip55_feature.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
@@ -925,8 +926,9 @@ void main() {
 
     Future<void> pumpWithQueue(
       WidgetTester tester,
-      List<Nip46PendingMethodRequest> queue,
-    ) async {
+      List<Nip46PendingMethodRequest> queue, {
+      bool nip55Supported = true,
+    }) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.reset());
@@ -945,6 +947,7 @@ void main() {
             relayProfileServiceProvider.overrideWithValue(profileService),
             nip46ControllerProvider.overrideWith((ref) => nip46Controller),
             nip46ReviewQueueProvider.overrideWith((ref) => queue),
+            nip55SupportedProvider.overrideWithValue(nip55Supported),
           ],
           child: const MaterialApp(home: ApprovalScreen()),
         ),
@@ -1144,6 +1147,33 @@ void main() {
 
       expect(find.text('hello message'), findsOneWidget);
       expect(find.text('Remote Notes'), findsNothing);
+    });
+
+    // Where NIP-55 doesn't exist, as on iOS, the screen serves NIP-46 alone
+    // (#49).
+    testWidgets('without NIP-55, a NIP-46 request is shown and answered', (
+      tester,
+    ) async {
+      await nip55Controller.handleRawIntent({
+        'requestToken': 'sign-message-token',
+        'type': 'sign_message',
+        'content': 'hello message',
+        'currentUser': vaultController.state.activeIdentity!.publicKey,
+      });
+      final request = note('sign-1', 'remote note');
+
+      await pumpWithQueue(tester, [request], nip55Supported: false);
+
+      expect(find.text('hello message'), findsNothing);
+      expect(find.text('Remote Notes'), findsOneWidget);
+
+      await tester.tap(find.text('Sign event'));
+      await tester.pump();
+
+      expect(nip46Controller.approved, [request.key]);
+
+      // Nothing read the NIP-55 controller, so its review timer is still set.
+      await nip55Controller.rejectCryptoRequest();
     });
   });
 }

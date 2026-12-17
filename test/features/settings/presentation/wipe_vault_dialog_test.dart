@@ -65,6 +65,7 @@ void main() {
     required int identityCount,
     required int connectionCount,
     bool showConnections = true,
+    bool showTrustedApps = true,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -77,6 +78,7 @@ void main() {
                   identityCount: identityCount,
                   connectionCount: connectionCount,
                   showConnections: showConnections,
+                  showTrustedApps: showTrustedApps,
                 ),
               ),
               child: const Text('open'),
@@ -116,6 +118,22 @@ void main() {
     expect(find.text('• 2 identities and their private keys'), findsOneWidget);
     expect(find.text('• Every Trusted app permission'), findsOneWidget);
     expect(find.textContaining('NIP-46'), findsNothing);
+  });
+
+  // Trusted apps are NIP-55 grants, which iOS doesn't have (#49).
+  testWidgets('leaves Trusted apps out where NIP-55 does not exist', (
+    tester,
+  ) async {
+    await showWipeDialog(
+      tester,
+      identityCount: 2,
+      connectionCount: 1,
+      showTrustedApps: false,
+    );
+
+    expect(find.text('• 2 identities and their private keys'), findsOneWidget);
+    expect(find.textContaining('Trusted app'), findsNothing);
+    expect(find.text('• 1 NIP-46 connection'), findsOneWidget);
   });
 
   testWidgets('wipe stays disabled until WIPE is typed', (tester) async {

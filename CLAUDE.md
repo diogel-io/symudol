@@ -58,6 +58,8 @@ Both are skipped/deferred while a NIP-55 request is in flight (`nip55ControllerP
 
 `SigningRequest` models an in-flight request from a client app, including `RequestProvenance` / `RequestTrustStatus` (how the request arrived and how trustworthy that channel is). `RequestController` manages the lifecycle of the request shown in `ApprovalScreen` (the "Requests" tab of `MainNavigationScreen`). `RealSignerService` performs actual signing via the vault/crypto service; the test fake `FakeSignerService` is in `test/fakes/`.
 
+`ApprovalScreen` and `MainNavigationScreen` read no protocol's controller (#49). Each protocol registers an `ApprovalSource` (`lib/features/requests/application/approval_source.dart`), which supplies its pending request as an `ApprovalContext`, its status, and approve/reject. The sources and their order are in `lib/app/approval_sources.dart`: NIP-55 signing, then a signing request made in the app, then a NIP-55 public-key or crypto request, then NIP-46. NIP-55 is registered only where `nip55SupportedProvider` is true (Android), and NIP-46 only where `nip46EnabledProvider` is true. The screens read `pendingApprovalProvider`, `hasPendingApprovalProvider`, `approvalStatusProvider` and `approvalActionsProvider` (`approval_providers.dart`), and a request is answered only by the source that produced it. `test/architecture/feature_imports_test.dart` keeps `requests` and `navigation` off `nip55/application` and `nip46/application`.
+
 ### NIP-55 (lib/features/nip55/) — the most involved subsystem
 
 This feature bridges Android-native IPC (intents + ContentProvider) to the Flutter signing/approval flow. Key pieces:
@@ -72,6 +74,7 @@ This feature bridges Android-native IPC (intents + ContentProvider) to the Flutt
 - **Dart side**: `Nip55Controller` (application) consumes pending native intents on app start (`consumePendingNativeIntent`, called from `DiogelApp.initState`), maps incoming requests via `Nip55RequestMapper`, and resumes pending requests after vault unlock (`isWaitingForUnlock` / `resumePendingAfterUnlock`).
   - `Nip55PermissionController` + `Nip55PermissionStore` (`SecureStorageNip55PermissionStore`) manage per-app, per-scope "remembered" permission decisions, kept in sync with native via `Nip55NativeMirrorSync` (cross-scope grant matching — see commit history for `decrypt_zap_event` rememberable behavior).
   - `Nip55ApprovalPolicy` decides whether a request can be auto-approved (remembered permission) or needs manual review.
+  - `Nip55SigningApprovalSource` and `Nip55AppRequestApprovalSource` bring NIP-55 requests to the Approval screen. `TrustedAppsScreen` (`lib/features/nip55/presentation/`) lists remembered grants; Settings shows it only on Android (`nip55SupportedProvider` in `nip55_feature.dart`).
   - `Nip55ResponseBuilder` formats results back to the native layer; `Nip55IntentParser` parses incoming intent extras; the shared `PermissionParser` (below) parses a client's requested permissions.
 
 Native code must NOT sign — `sign_event` and `sign_message` go through `Nip55ProviderBridge` to Dart/`VaultService`, which verifies every signature (decision record: `documentation/nip55-native-crypto-decision.md`, diogel-io/symudol#12). Native handles transport metadata, request tokens, result ownership, and safe cancellation, plus NIP-04/NIP-44 ECDH for remembered encrypt/decrypt, which runs only while `Nip55NativeCrypto.selfTestPassed`. Background-launch restrictions (`BAL_BLOCK`) on Android 10+ are a known source of NIP-55 timeout issues; see `AGENTS.md` for the relevant Android IPC docs (intents, ContentProvider, package visibility, background activity launches).
@@ -84,6 +87,7 @@ The permission types both signers use, so NIP-46 never imports NIP-55 (`test/arc
 
 Remote signing over relays, entirely in Dart. A connection starts from a `bunker://` token Symudol generates or a `nostrconnect://` token a client offers (`Nip46TokenCodec`, `Nip46ConnectionQrSheet`); the user approves it in `Nip46ConnectApprovalScreen` and manages connections in `Nip46ConnectionsScreen` (from Settings).
 - `Nip46Controller` handles each request from `DartNip46RelayService` (relay subscriptions; `DartNip46Crypto` decrypts requests and encrypts responses with NIP-44, or NIP-04 for older clients) and signs through `VaultService`.
+- `Nip46ApprovalSource` brings queued requests (`nip46ReviewQueueProvider`) to the Approval screen. `nip46EnabledProvider` is always true on iOS, where NIP-46 is the only signer; on Android, release builds hide it unless built with `SYMUDOL_ENABLE_NIP46` (#26). `nip46BackgroundSupportedProvider` (Android only) shows the background switch.
 - `Nip46ApprovalPolicy` decides between auto-approve and review per session and `Nip46PermissionScope`; `Nip46Session`s persist in `SecureStorageNip46SessionStore`.
 - Methods: `Nip46Method` (connect, get_public_key, ping, sign_event, NIP-04/NIP-44 encrypt/decrypt, switch_relays, get_relays, logout, decrypt_zap_event).
 

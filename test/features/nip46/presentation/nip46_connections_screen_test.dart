@@ -1,5 +1,6 @@
 import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
+import 'package:symudol/features/nip46/application/nip46_feature.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
@@ -32,10 +33,14 @@ Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
   );
 }
 
-Widget _buildSubject(Nip46Controller controller) {
+Widget _buildSubject(
+  Nip46Controller controller, {
+  bool backgroundSupported = true,
+}) {
   return ProviderScope(
     overrides: [
       nip46ControllerProvider.overrideWith((ref) => controller),
+      nip46BackgroundSupportedProvider.overrideWithValue(backgroundSupported),
     ],
     child: const MaterialApp(
       home: Nip46ConnectionsScreen(),
@@ -70,6 +75,31 @@ void main() {
 
       expect(find.text('Amethyst'), findsOneWidget);
       expect(find.text('Revoke'), findsOneWidget);
+    });
+
+    testWidgets('offers the background switch with a session', (tester) async {
+      final session = _session(clientName: 'Amethyst');
+      await tester.pumpWidget(_buildSubject(_buildController(sessions: [session])));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('nip46RunInBackground')), findsOneWidget);
+    });
+
+    // iOS has no foreground service to keep sessions open (#49, #54).
+    testWidgets('hides the background switch where it cannot run', (
+      tester,
+    ) async {
+      final session = _session(clientName: 'Amethyst');
+      await tester.pumpWidget(
+        _buildSubject(
+          _buildController(sessions: [session]),
+          backgroundSupported: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Amethyst'), findsOneWidget);
+      expect(find.byKey(const Key('nip46RunInBackground')), findsNothing);
     });
 
     testWidgets('appbar tooltip is New connection', (tester) async {

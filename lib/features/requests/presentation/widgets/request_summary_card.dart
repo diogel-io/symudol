@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../theme/tokens.dart';
-import '../../../nip55/application/nip55_providers.dart';
+import '../../application/approval_providers.dart';
 import '../../domain/known_app_directory.dart';
 
 class RequestSummaryCard extends ConsumerWidget {
@@ -97,7 +97,7 @@ class RequestSummaryCard extends ConsumerWidget {
     final pkg = packageName;
     if (pkg == null || !_packageNamePattern.hasMatch(pkg)) return fallback();
 
-    final appIcon = ref.watch(appIconProvider(pkg));
+    final appIcon = ref.watch(requestingAppIconProvider(pkg));
     final bytes = appIcon.value;
     if (bytes == null || bytes.isEmpty) return fallback();
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/nip46_feature.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_grant.dart';
 import '../domain/nip46_session.dart';
@@ -15,6 +16,8 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(nip46ControllerProvider);
     final controller = ref.read(nip46ControllerProvider.notifier);
+    // Android only: iOS has no foreground service (#49).
+    final showBackgroundSwitch = ref.watch(nip46BackgroundSupportedProvider);
 
     // Navigate to approval screen when a session is pending approval.
     ref.listen(nip46ControllerProvider, (previous, next) {
@@ -104,7 +107,7 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             // The sessions, then the background switch: a request waiting
             // on a session matters more than the setting.
-            itemCount: activeSessions.length + 1,
+            itemCount: activeSessions.length + (showBackgroundSwitch ? 1 : 0),
             separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               if (index == activeSessions.length) {
