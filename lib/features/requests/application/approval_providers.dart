@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/app/approval_sources.dart';
+import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/application/approval_source.dart';
 import 'package:symudol/features/requests/domain/approval_context.dart';
@@ -46,21 +46,25 @@ final requestingAppIconProvider = FutureProvider.family<Uint8List?, String>((
   ref,
   packageName,
 ) async {
-  // Every source watches before the first await. Each lookup catches its own
-  // error, so a failed one is never left unawaited and the card shows its
-  // fallback icon, as before (#49).
-  final icons = [
-    for (final source in ref.watch(approvalSourcesProvider))
-      _iconOrNull(source.appIcon(ref, packageName), packageName),
-  ];
-  for (final bytes in await Future.wait(icons)) {
+  // Sources are asked in order, each only when the ones before it had no icon,
+  // so a slow lookup never holds up one already found. A failed lookup counts
+  // as no icon, and the card shows its fallback, as before (#49).
+  for (final source in ref.watch(approvalSourcesProvider)) {
+    final bytes = await _iconOrNull(
+      () => source.appIcon(ref, packageName),
+      packageName,
+    );
     if (bytes != null) return bytes;
   }
   return null;
 });
 
-Future<Uint8List?> _iconOrNull(Future<Uint8List?> icon, String packageName) {
-  return icon.catchError((Object error) {
+/// The icon [lookup] finds, or null when it throws, synchronously or not.
+Future<Uint8List?> _iconOrNull(
+  Future<Uint8List?> Function() lookup,
+  String packageName,
+) {
+  return Future.sync(lookup).catchError((Object error) {
     diogelLog('App icon lookup failed for $packageName', error: error);
     return null;
   });

@@ -10,11 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 const bool kNip46Enabled =
     !kReleaseMode || bool.fromEnvironment('SYMUDOL_ENABLE_NIP46');
 
-/// Whether NIP-46 shows in this build: [kNip46Enabled] on Android, and always
-/// on iOS, where NIP-46 is the only way to sign for another app (#49). A
-/// provider so tests can check both states.
+/// Whether NIP-46 shows on [platform]: [buildFlag] (this build's
+/// [kNip46Enabled]) on Android, and always on iOS, where NIP-46 is the only way
+/// to sign for another app (#49).
+bool nip46EnabledOn(TargetPlatform platform, {bool buildFlag = kNip46Enabled}) =>
+    buildFlag || platform == TargetPlatform.iOS;
+
+/// Whether NIP-46 shows in this build, by [nip46EnabledOn]. A provider so tests
+/// can check both states.
 final nip46EnabledProvider = Provider<bool>(
-  (ref) => kNip46Enabled || defaultTargetPlatform == TargetPlatform.iOS,
+  (ref) => nip46EnabledOn(defaultTargetPlatform),
 );
 
 /// Whether NIP-46 can keep running in the background: Android's foreground

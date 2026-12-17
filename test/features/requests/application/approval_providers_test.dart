@@ -48,6 +48,7 @@ class _FakeSource extends ApprovalSource {
   ApprovalStatus idle = ApprovalStatus.none;
   Uint8List? icon;
   Object? iconError;
+  int iconLookups = 0;
 
   @override
   ApprovalContext? pending(Ref ref) => ref.watch(request);
@@ -85,6 +86,7 @@ class _FakeSource extends ApprovalSource {
 
   @override
   Future<Uint8List?> appIcon(Ref ref, String packageName) async {
+    iconLookups += 1;
     if (iconError != null) throw iconError!;
     return icon;
   }
@@ -157,6 +159,17 @@ void main() {
         ),
         throwsStateError,
       );
+      expect(
+        () => actions.reject(
+          _approval('unregistered-x'),
+          ApprovalTimeframe.justOnce,
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => actions.dismissFailure(_approval('unregistered-x')),
+        throwsStateError,
+      );
       expect(first.calls, isEmpty);
       expect(second.calls, isEmpty);
     });
@@ -193,6 +206,16 @@ void main() {
       await container.read(requestingAppIconProvider('com.example').future),
       [1, 2, 3],
     );
+  });
+
+  test('a source after one with an icon is not asked for it', () async {
+    first.icon = Uint8List.fromList([1]);
+
+    expect(
+      await container.read(requestingAppIconProvider('com.example').future),
+      [1],
+    );
+    expect(second.iconLookups, 0);
   });
 
   // The platform channel can throw; the card then shows its fallback icon.

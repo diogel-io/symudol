@@ -65,6 +65,19 @@ void main() {
     }
   });
 
+  // In a test build the build flag is on, so the provider alone can't show
+  // that iOS needs no flag: the rule is checked with the flag both ways.
+  test('without the build flag, NIP-46 is enabled on iOS only', () {
+    for (final platform in TargetPlatform.values) {
+      expect(
+        nip46EnabledOn(platform, buildFlag: false),
+        platform == TargetPlatform.iOS,
+        reason: '$platform',
+      );
+      expect(nip46EnabledOn(platform, buildFlag: true), isTrue);
+    }
+  });
+
   test('NIP-46 is enabled and runs in the foreground only on iOS', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     final container = ProviderContainer();
