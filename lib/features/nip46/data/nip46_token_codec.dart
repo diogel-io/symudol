@@ -28,6 +28,44 @@ class Nip46TokenCodec {
     );
   }
 
+  /// The host of Symudol's pairing Universal Link (#55).
+  static final universalLinkHost = Uri.parse('https://diogel.io/').host;
+
+  /// Turns a pairing link from another app into a nostrconnect:// URI (#55).
+  ///
+  /// A `nostrconnect:` link is returned as it is. The Universal Link
+  /// `https://diogel.io/connect/<client-pubkey>#<params>` becomes
+  /// `nostrconnect://<client-pubkey>?<params>`. Its parameters are in the
+  /// fragment, which a browser never sends, so diogel.io never receives the
+  /// client's secret. Anything else, including a Universal Link with a query
+  /// string, is refused. [parseNostrconnect] checks the result.
+  static String linkToNostrconnect(String link) {
+    if (link.toLowerCase().startsWith('nostrconnect:')) return link;
+
+    const invalid = Nip46TokenParseException('Not a pairing link');
+    final Uri uri;
+    try {
+      uri = Uri.parse(link);
+    } on FormatException {
+      throw invalid;
+    }
+    final segments = uri.pathSegments;
+    final hash = link.indexOf('#');
+    if (uri.scheme != 'https' ||
+        uri.host != universalLinkHost ||
+        uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        segments.length != 2 ||
+        segments.first != 'connect' ||
+        segments.last.isEmpty ||
+        hash < 0 ||
+        hash == link.length - 1) {
+      throw invalid;
+    }
+    return 'nostrconnect://${segments.last}?${link.substring(hash + 1)}';
+  }
+
   /// Parses a client's nostrconnect:// URI. Its relays must be `wss://`, or
   /// `ws://` too when [allowInsecureRelays] (debug and profile builds, for
   /// local test relays), and at most [maxNostrconnectRelays]: the URI can come

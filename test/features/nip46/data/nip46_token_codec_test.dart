@@ -202,4 +202,50 @@ void main() {
       );
     });
   });
+
+  group('linkToNostrconnect (#55)', () {
+    const params = 'relay=wss%3A%2F%2Frelay.example.com&secret=s1&name=Client';
+
+    test('turns the Universal Link into the nostrconnect:// URI it carries',
+        () {
+      final uri = Nip46TokenCodec.linkToNostrconnect(
+        'https://diogel.io/connect/$validPubkey#$params',
+      );
+
+      expect(uri, 'nostrconnect://$validPubkey?$params');
+      final token = Nip46TokenCodec.parseNostrconnect(uri);
+      expect(token.clientPubkey, validPubkey);
+      expect(token.relays, ['wss://relay.example.com']);
+      expect(token.secret, 's1');
+    });
+
+    test('returns a nostrconnect: link unchanged', () {
+      const link = 'nostrconnect://$validPubkey?$params';
+      expect(Nip46TokenCodec.linkToNostrconnect(link), link);
+    });
+
+    for (final (name, link) in [
+      ('no fragment', 'https://diogel.io/connect/$validPubkey'),
+      ('an empty fragment', 'https://diogel.io/connect/$validPubkey#'),
+      (
+        'a query string, which would reach the website',
+        'https://diogel.io/connect/$validPubkey?secret=s1#$params',
+      ),
+      ('another host', 'https://evil.example/connect/$validPubkey#$params'),
+      ('a subdomain', 'https://www.diogel.io/connect/$validPubkey#$params'),
+      ('a port', 'https://diogel.io:8443/connect/$validPubkey#$params'),
+      ('http', 'http://diogel.io/connect/$validPubkey#$params'),
+      ('another path', 'https://diogel.io/pair/$validPubkey#$params'),
+      ('no pubkey', 'https://diogel.io/connect/#$params'),
+      ('a longer path', 'https://diogel.io/connect/$validPubkey/x#$params'),
+      ('a bunker link', 'bunker://$validPubkey?relay=wss%3A%2F%2Fr&secret=s'),
+    ]) {
+      test('refuses a link with $name', () {
+        expect(
+          () => Nip46TokenCodec.linkToNostrconnect(link),
+          throwsA(isA<Nip46TokenParseException>()),
+        );
+      });
+    }
+  });
 }

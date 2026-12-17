@@ -215,4 +215,31 @@ void main() {
       expect(messages.single, 'Symudol couldn’t connect to the client.');
     });
   });
+
+  group('Universal Links (#55)', () {
+    const pubkey =
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    test('reach the import as the nostrconnect:// URI they carry', () async {
+      links.pending =
+          'https://diogel.io/connect/$pubkey'
+          '#relay=wss%3A%2F%2Frelay.example.com&secret=s1';
+
+      await handler().start();
+
+      expect(imported, [_link]);
+      expect(approvalsOpened, 1);
+    });
+
+    test('a malformed one is refused without importing', () async {
+      links.pending = 'https://diogel.io/connect/$pubkey?secret=top-secret';
+
+      await handler().start();
+
+      expect(imported, isEmpty);
+      expect(approvalsOpened, 0);
+      expect(messages.single, 'This nostrconnect:// link isn’t valid.');
+      expect(messages.single, isNot(contains('top-secret')));
+    });
+  });
 }
