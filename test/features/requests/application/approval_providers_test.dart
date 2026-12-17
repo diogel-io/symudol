@@ -19,25 +19,26 @@ import 'package:symudol/features/requests/domain/signing_request.dart';
 import 'package:symudol/features/requests/domain/signing_request_status.dart';
 
 /// A request whose id starts with the name of the [_FakeSource] that owns it.
-SigningApprovalContext _approval(String id) => SigningApprovalContext(
-  request: SigningRequest(
-    id: id,
-    provenance: const RequestProvenance(
-      sourceDisplayName: 'Example App',
-      trustStatus: RequestTrustStatus.unknown,
-    ),
-    actionType: SigningActionType.signEvent,
-    eventKind: 1,
-    eventPayload: const {'content': 'hello'},
-    targetIdentityPublicKey: 'a' * 64,
-    targetIdentityLocalId: 'local',
-    createdAt: DateTime(2026),
-    status: SigningRequestStatus.pending,
-  ),
-  eventReview: null,
-  isNip55Request: false,
-  canRemember: false,
-);
+SigningApprovalContext _approval(String id, {bool nip55 = false}) =>
+    SigningApprovalContext(
+      request: SigningRequest(
+        id: id,
+        provenance: const RequestProvenance(
+          sourceDisplayName: 'Example App',
+          trustStatus: RequestTrustStatus.unknown,
+        ),
+        actionType: SigningActionType.signEvent,
+        eventKind: 1,
+        eventPayload: const {'content': 'hello'},
+        targetIdentityPublicKey: 'a' * 64,
+        targetIdentityLocalId: 'local',
+        createdAt: DateTime(2026),
+        status: SigningRequestStatus.pending,
+      ),
+      eventReview: null,
+      isNip55Request: nip55,
+      canRemember: false,
+    );
 
 class _FakeSource extends ApprovalSource {
   _FakeSource(this.name, this.request);
@@ -208,14 +209,14 @@ void main() {
     );
   });
 
-  test('a source after one with an icon is not asked for it', () async {
+  test('the first source in order with an icon wins', () async {
     first.icon = Uint8List.fromList([1]);
+    second.icon = Uint8List.fromList([2]);
 
     expect(
       await container.read(requestingAppIconProvider('com.example').future),
       [1],
     );
-    expect(second.iconLookups, 0);
   });
 
   // The platform channel can throw; the card then shows its fallback icon.
@@ -237,6 +238,30 @@ void main() {
       await container.read(requestingAppIconProvider('com.example').future),
       isNull,
     );
+  });
+
+  // A swapped predicate would answer a local request over NIP-55, or the
+  // reverse, so each source's share is pinned, and it refuses the rest.
+  group('which source owns a signing request', () {
+    final local = _approval('local');
+    final nip55 = _approval('nip55', nip55: true);
+
+    for (final (source, owned) in <(ApprovalSource, SigningApprovalContext?)>[
+      (const LocalSigningApprovalSource(), local),
+      (const Nip55SigningApprovalSource(), nip55),
+      (const Nip55AppRequestApprovalSource(), null),
+      (const Nip46ApprovalSource(), null),
+    ]) {
+      test('${source.runtimeType}', () {
+        for (final approval in [local, nip55]) {
+          final owns = identical(approval, owned);
+          expect(source.owns(approval), owns, reason: approval.requestKey);
+          if (!owns) {
+            expect(() => source.checkOwns(approval), throwsArgumentError);
+          }
+        }
+      });
+    }
   });
 
   group('approvalSourcesProvider', () {

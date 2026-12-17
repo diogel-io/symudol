@@ -46,14 +46,16 @@ final requestingAppIconProvider = FutureProvider.family<Uint8List?, String>((
   ref,
   packageName,
 ) async {
-  // Sources are asked in order, each only when the ones before it had no icon,
-  // so a slow lookup never holds up one already found. A failed lookup counts
-  // as no icon, and the card shows its fallback, as before (#49).
-  for (final source in ref.watch(approvalSourcesProvider)) {
-    final bytes = await _iconOrNull(
-      () => source.appIcon(ref, packageName),
-      packageName,
-    );
+  // appIcon watches, so every source is asked before the first await. Each
+  // lookup catches its own error, so none is left unhandled, and a failed one
+  // counts as no icon: the card then shows its fallback, as before. The first
+  // source in order with an icon wins (#49).
+  final icons = [
+    for (final source in ref.watch(approvalSourcesProvider))
+      _iconOrNull(() => source.appIcon(ref, packageName), packageName),
+  ];
+  for (final icon in icons) {
+    final bytes = await icon;
     if (bytes != null) return bytes;
   }
   return null;

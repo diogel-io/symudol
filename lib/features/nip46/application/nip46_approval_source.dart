@@ -29,18 +29,24 @@ class Nip46ApprovalSource extends ApprovalSource {
     Ref ref,
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
-  ) => ref
-      .read(nip46ControllerProvider.notifier)
-      .approveMethodRequest(approval.requestKey, timeframe: timeframe);
+  ) {
+    checkOwns(approval);
+    return ref
+        .read(nip46ControllerProvider.notifier)
+        .approveMethodRequest(approval.requestKey, timeframe: timeframe);
+  }
 
   @override
   Future<void> reject(
     Ref ref,
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
-  ) => ref
-      .read(nip46ControllerProvider.notifier)
-      .rejectMethodRequest(approval.requestKey, timeframe: timeframe);
+  ) {
+    checkOwns(approval);
+    return ref
+        .read(nip46ControllerProvider.notifier)
+        .rejectMethodRequest(approval.requestKey, timeframe: timeframe);
+  }
 
   // The client gets any failure as its answer: nothing to show here.
 }

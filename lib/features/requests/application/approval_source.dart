@@ -69,6 +69,18 @@ abstract class ApprovalSource {
   /// Clears what [idleStatus] shows.
   void clearIdleMessages(Ref ref) {}
 
+  /// Throws unless this source [owns] [approval]: a source answers only the
+  /// requests it produced, in release builds too (#49).
+  void checkOwns(ApprovalContext approval) {
+    if (!owns(approval)) {
+      throw ArgumentError.value(
+        approval.runtimeType,
+        'approval',
+        'not a request of $runtimeType',
+      );
+    }
+  }
+
   /// The launcher icon of the app with [packageName], when this source can
   /// look one up. Called while a provider builds: watch before any await.
   Future<Uint8List?> appIcon(Ref ref, String packageName) async => null;
@@ -104,6 +116,7 @@ class LocalSigningApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) {
+    checkOwns(approval);
     final signing = approval as SigningApprovalContext;
     return ref
         .read(requestControllerProvider.notifier)
@@ -116,6 +129,7 @@ class LocalSigningApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) {
+    checkOwns(approval);
     final signing = approval as SigningApprovalContext;
     return ref
         .read(requestControllerProvider.notifier)

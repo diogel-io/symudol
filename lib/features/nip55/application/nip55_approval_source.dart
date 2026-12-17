@@ -46,6 +46,7 @@ class Nip55SigningApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) {
+    checkOwns(approval);
     final signing = approval as SigningApprovalContext;
     return ref
         .read(nip55ControllerProvider.notifier)
@@ -58,6 +59,7 @@ class Nip55SigningApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) async {
+    checkOwns(approval);
     final signing = approval as SigningApprovalContext;
     await ref
         .read(requestControllerProvider.notifier)
@@ -138,6 +140,7 @@ class Nip55AppRequestApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) {
+    checkOwns(approval);
     final controller = ref.read(nip55ControllerProvider.notifier);
     return switch (approval) {
       PublicKeyApprovalContext() => controller.approvePublicKeyRequest(
@@ -156,6 +159,7 @@ class Nip55AppRequestApprovalSource extends ApprovalSource {
     ApprovalContext approval,
     ApprovalTimeframe timeframe,
   ) {
+    checkOwns(approval);
     final controller = ref.read(nip55ControllerProvider.notifier);
     return switch (approval) {
       PublicKeyApprovalContext() => controller.rejectPublicKeyRequest(
