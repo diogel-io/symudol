@@ -143,7 +143,7 @@ final class Nip46LinkReceiver: NSObject, FlutterSceneLifeCycleDelegate {
   @objc(scene:willConnectToSession:options:)
   func scene(
     _ scene: UIScene,
-    willConnectToSession session: UISceneSession,
+    willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions?
   ) -> Bool {
     guard let options = connectionOptions else {
