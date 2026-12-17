@@ -49,16 +49,27 @@ class Nip46TokenCodec {
     } on FormatException {
       throw invalid;
     }
-    final segments = uri.pathSegments;
+    if (!link.contains('://')) throw invalid;
     final hash = link.indexOf('#');
+    // The authority and path as written: Uri normalises both, dropping a
+    // default port such as :443 and decoding %61 to a, where iOS does not
+    // (#55).
+    final rest = link.substring(link.indexOf('://') + 3);
+    final end = rest.indexOf(RegExp('[?#]'));
+    final beforeQuery = end < 0 ? rest : rest.substring(0, end);
+    final slash = beforeQuery.indexOf('/');
+    final authority = slash < 0 ? beforeQuery : beforeQuery.substring(0, slash);
+    final segments = slash < 0
+        ? const <String>[]
+        : beforeQuery.substring(slash + 1).split('/');
     if (uri.scheme != 'https' ||
-        uri.host != universalLinkHost ||
-        uri.hasPort ||
-        uri.userInfo.isNotEmpty ||
+        authority.toLowerCase() != universalLinkHost ||
         uri.hasQuery ||
         segments.length != 2 ||
         segments.first != 'connect' ||
         segments.last.isEmpty ||
+        // An encoded pubkey would decode differently on each side.
+        segments.last.contains('%') ||
         hash < 0 ||
         hash == link.length - 1) {
       throw invalid;
@@ -160,10 +171,7 @@ class Nip46TokenCodec {
 
   static List<String> _extractRelays(Map<String, List<String>> params) {
     final raw = params['relay'] ?? [];
-    return raw
-        .map((r) => r.trim())
-        .where((r) => r.isNotEmpty)
-        .toList();
+    return raw.map((r) => r.trim()).where((r) => r.isNotEmpty).toList();
   }
 
   static String _requireParam(

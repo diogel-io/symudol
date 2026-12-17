@@ -116,14 +116,18 @@ final class Nip46LinkReceiver: NSObject, FlutterSceneLifeCycleDelegate {
     registrar.addSceneDelegate(self)
   }
 
-  /// Only a `nostrconnect:` link, or an `https://diogel.io/connect/` one.
-  /// Dart checks the rest.
+  /// Only a `nostrconnect:` link, or an `https://diogel.io/connect/` one
+  /// with no port or user. The same rules as
+  /// `Nip46TokenCodec.linkToNostrconnect`, which checks the rest.
   static func accepts(_ url: URL) -> Bool {
     switch url.scheme?.lowercased() {
     case "nostrconnect":
       return true
     case "https":
-      return url.host?.lowercased() == "diogel.io" && url.path.hasPrefix("/connect/")
+      return url.host?.lowercased() == "diogel.io"
+        && url.port == nil
+        && url.user == nil
+        && url.path.hasPrefix("/connect/")
     default:
       return false
     }

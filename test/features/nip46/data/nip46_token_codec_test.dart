@@ -206,17 +206,28 @@ void main() {
   group('linkToNostrconnect (#55)', () {
     const params = 'relay=wss%3A%2F%2Frelay.example.com&secret=s1&name=Client';
 
-    test('turns the Universal Link into the nostrconnect:// URI it carries',
-        () {
-      final uri = Nip46TokenCodec.linkToNostrconnect(
-        'https://diogel.io/connect/$validPubkey#$params',
-      );
+    test(
+      'turns the Universal Link into the nostrconnect:// URI it carries',
+      () {
+        final uri = Nip46TokenCodec.linkToNostrconnect(
+          'https://diogel.io/connect/$validPubkey#$params',
+        );
 
-      expect(uri, 'nostrconnect://$validPubkey?$params');
-      final token = Nip46TokenCodec.parseNostrconnect(uri);
-      expect(token.clientPubkey, validPubkey);
-      expect(token.relays, ['wss://relay.example.com']);
-      expect(token.secret, 's1');
+        expect(uri, 'nostrconnect://$validPubkey?$params');
+        final token = Nip46TokenCodec.parseNostrconnect(uri);
+        expect(token.clientPubkey, validPubkey);
+        expect(token.relays, ['wss://relay.example.com']);
+        expect(token.secret, 's1');
+      },
+    );
+
+    test('accepts the host in any case, as iOS does', () {
+      expect(
+        Nip46TokenCodec.linkToNostrconnect(
+          'https://DIOGEL.IO/connect/$validPubkey#$params',
+        ),
+        'nostrconnect://$validPubkey?$params',
+      );
     });
 
     test('returns a nostrconnect: link unchanged', () {
@@ -234,10 +245,22 @@ void main() {
       ('another host', 'https://evil.example/connect/$validPubkey#$params'),
       ('a subdomain', 'https://www.diogel.io/connect/$validPubkey#$params'),
       ('a port', 'https://diogel.io:8443/connect/$validPubkey#$params'),
+      (
+        'the default port',
+        'https://diogel.io:443/connect/$validPubkey#$params',
+      ),
+      ('a user', 'https://user@diogel.io/connect/$validPubkey#$params'),
+      ('an upper-case path', 'https://diogel.io/CONNECT/$validPubkey#$params'),
+      (
+        'a percent-encoded pubkey',
+        'https://diogel.io/connect/%61${validPubkey.substring(1)}#$params',
+      ),
       ('http', 'http://diogel.io/connect/$validPubkey#$params'),
       ('another path', 'https://diogel.io/pair/$validPubkey#$params'),
       ('no pubkey', 'https://diogel.io/connect/#$params'),
       ('a longer path', 'https://diogel.io/connect/$validPubkey/x#$params'),
+      ('no authority', 'https:diogel.io/connect/$validPubkey#$params'),
+      ('a single character', 'x'),
       ('a bunker link', 'bunker://$validPubkey?relay=wss%3A%2F%2Fr&secret=s'),
     ]) {
       test('refuses a link with $name', () {

@@ -43,12 +43,32 @@ void main() {
     });
 
     test('every Runner configuration signs with the entitlements', () {
-      expect(
-        'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'
-            .allMatches(project)
-            .length,
-        3,
-      );
+      final runnerConfigs = RegExp(
+        r'buildSettings = \{[^}]*INFOPLIST_FILE = Runner/Info\.plist;[^}]*\}',
+      ).allMatches(project).map((m) => m[0]!).toList();
+
+      expect(runnerConfigs, isNotEmpty);
+      for (final config in runnerConfigs) {
+        expect(
+          config,
+          contains('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'),
+        );
+      }
+    });
+
+    test('the Swift side answers the channels Dart calls', () {
+      final appDelegate = File(
+        'ios/Runner/AppDelegate.swift',
+      ).readAsStringSync();
+      for (final dart in [
+        'lib/features/nip46/data/method_channel_nip46_links.dart',
+        'lib/features/nip46/data/method_channel_nip46_background_task.dart',
+      ]) {
+        final channel = RegExp(
+          r"'(io\.diogel\.symudol/[a-z0-9_]+)'",
+        ).firstMatch(File(dart).readAsStringSync())![1]!;
+        expect(appDelegate, contains('"$channel"'), reason: dart);
+      }
     });
   });
 }
