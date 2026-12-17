@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/tokens.dart';
-import '../../nip55/application/nip55_providers.dart';
-import '../../nip55/domain/nip55_client_permission.dart';
+import '../application/nip55_providers.dart';
+import '../domain/nip55_client_permission.dart';
 import '../../permissions/domain/permission_decision.dart';
 
 class TrustedAppsScreen extends ConsumerStatefulWidget {

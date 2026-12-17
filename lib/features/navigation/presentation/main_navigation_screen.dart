@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/tokens.dart';
 import '../../accounts/presentation/accounts_screen.dart';
-import '../../nip55/application/nip55_providers.dart';
+import '../../requests/application/approval_providers.dart';
 import '../../requests/presentation/approval_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 

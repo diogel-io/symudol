@@ -189,7 +189,9 @@ release build, opt in explicitly:
 flutter build apk --release --dart-define=SYMUDOL_ENABLE_NIP46=true
 ```
 
-The flag is `kNip46Enabled` in `lib/features/nip46/application/nip46_feature.dart`.
+The flag is `kNip46Enabled` in `lib/features/nip46/application/nip46_feature.dart`. It only
+applies to Android: iOS builds always include NIP-46, the only way to sign for other apps there
+(#49).
 
 ## iOS
 

@@ -437,4 +437,5 @@ Release builds hide NIP-46 (#26), so `android/app/src/release/AndroidManifest.xm
 NIP-46 uses: the camera, the foreground service and its notification permission. Play then asks for
 no foreground-service declaration. Delete that file, and `ReleaseManifestTest`, when NIP-46 ships in
 release builds; until then a release build made with `SYMUDOL_ENABLE_NIP46` has no QR scanning and
-no background running.
+no background running. iOS builds always include NIP-46 (#49), in the foreground only: they need no
+flag, and iOS has no background switch.

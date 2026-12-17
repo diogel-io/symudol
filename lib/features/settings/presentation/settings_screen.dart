@@ -5,6 +5,8 @@ import '../../../theme/tokens.dart';
 import '../../backup/presentation/backup_vault_screen.dart';
 import '../../nip46/application/nip46_feature.dart';
 import '../../nip46/presentation/nip46_connections_screen.dart';
+import '../../nip55/application/nip55_feature.dart';
+import '../../nip55/presentation/trusted_apps_screen.dart';
 import '../../vault/application/vault_providers.dart';
 import '../../vault/domain/biometric_unlock_status.dart';
 import '../../vault/domain/biometric_vault.dart';
@@ -12,7 +14,6 @@ import '../../vault/presentation/vault_failure_messages.dart';
 import 'change_pin_screen.dart';
 import 'privacy_policy_link.dart';
 import 'profile_network_screen.dart';
-import 'trusted_apps_screen.dart';
 import 'widgets/biometric_pin_dialog.dart';
 import 'widgets/settings_tile.dart';
 import 'widgets/wipe_vault_dialog.dart';
@@ -176,18 +177,21 @@ class SettingsScreen extends ConsumerWidget {
               }
             },
           ),
-          SettingsTile(
-            icon: Icons.verified_user_outlined,
-            title: 'Trusted Nostr apps',
-            subtitle:
-                'Review remembered NIP-55 app permissions. They apply whenever the vault is unlocked.',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const TrustedAppsScreen()),
-              );
-            },
-          ),
-          // Hidden in release builds for Android 1.0 (#26).
+          // NIP-55 only exists on Android (#49).
+          if (ref.watch(nip55SupportedProvider))
+            SettingsTile(
+              icon: Icons.verified_user_outlined,
+              title: 'Trusted Nostr apps',
+              subtitle:
+                  'Review remembered NIP-55 app permissions. They apply whenever the vault is unlocked.',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const TrustedAppsScreen()),
+                );
+              },
+            ),
+          // Hidden in Android release builds unless built with
+          // SYMUDOL_ENABLE_NIP46 (#26); always shown on iOS (#49).
           if (ref.watch(nip46EnabledProvider))
             SettingsTile(
               icon: Icons.lan_outlined,
@@ -319,8 +323,8 @@ class SettingsScreen extends ConsumerWidget {
           content: Text(
             'If the wrong PIN is entered $attempts times in a row, Symudol '
             'permanently erases every identity and key on this phone, with '
-            'every Trusted app permission and NIP-46 connection. It cannot be '
-            'undone, so keep a backup of your keys elsewhere.',
+            '${ref.read(nip55SupportedProvider) ? 'every Trusted app permission and NIP-46 connection' : 'every NIP-46 connection'}. '
+            'It cannot be undone, so keep a backup of your keys elsewhere.',
           ),
           actions: [
             TextButton(

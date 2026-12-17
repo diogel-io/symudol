@@ -6,8 +6,10 @@ import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart'
 import 'package:symudol/features/nip46/domain/nip46_request.dart';
 import 'package:symudol/features/nip55/application/nip55_controller.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/nip55/application/nip55_feature.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
+import 'package:symudol/features/nip55/domain/nip55_failure.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/requests/application/request_controller.dart';
 import 'package:symudol/features/requests/application/request_providers.dart';
@@ -88,6 +90,19 @@ class FakeNip55Gateway implements Nip55Gateway {
 
   @override
   Future<Uint8List?> getAppIcon(String packageName) async => null;
+}
+
+/// A NIP-55 controller a test can put a failure on.
+class _FailingNip55Controller extends Nip55Controller {
+  _FailingNip55Controller({
+    required super.gateway,
+    required super.vaultController,
+    required super.vaultService,
+    required super.requestController,
+  });
+
+  void fail(String message) =>
+      state = state.copyWith(failure: Nip55Failure(message));
 }
 
 /// Records which queued NIP-46 requests the screen answers.
@@ -853,6 +868,52 @@ void main() {
       },
     );
 
+    // A NIP-55 signing request shows the NIP-55 controller's failure too, and
+    // dismissing it clears it (#49).
+    testWidgets('a NIP-55 signing failure is shown and dismissed', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.reset());
+
+      final failing = _FailingNip55Controller(
+        gateway: nip55Gateway,
+        vaultController: vaultController,
+        vaultService: vaultService,
+        requestController: requestController,
+      );
+      nip55Controller = failing;
+      await vaultController.createVault('1234');
+      await vaultController.createIdentity(displayName: 'User');
+      await failing.handleRawIntent({
+        'requestToken': 'sign-message-token',
+        'type': 'sign_message',
+        'content': 'hello message',
+        'currentUser': vaultController.state.activeIdentity!.publicKey,
+      });
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pump();
+      expect(find.text('hello message'), findsOneWidget);
+
+      failing.fail('Could not reach the requesting app');
+      await tester.pump();
+      expect(find.text('Could not reach the requesting app'), findsOneWidget);
+
+      final banner = find.ancestor(
+        of: find.text('Could not reach the requesting app'),
+        matching: find.byType(Row),
+      );
+      await tester.tap(
+        find.descendant(of: banner.first, matching: find.byIcon(Icons.close)),
+      );
+      await tester.pump();
+      expect(find.text('Could not reach the requesting app'), findsNothing);
+      expect(failing.state.failure, isNull);
+      expect(find.text('hello message'), findsOneWidget);
+    });
+
     testWidgets(
       'a NIP-55 decrypt of the account\'s own data says so (GHSA-3626-rh3h-mqfg)',
       (tester) async {
@@ -925,8 +986,9 @@ void main() {
 
     Future<void> pumpWithQueue(
       WidgetTester tester,
-      List<Nip46PendingMethodRequest> queue,
-    ) async {
+      List<Nip46PendingMethodRequest> queue, {
+      bool nip55Supported = true,
+    }) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.reset());
@@ -945,6 +1007,7 @@ void main() {
             relayProfileServiceProvider.overrideWithValue(profileService),
             nip46ControllerProvider.overrideWith((ref) => nip46Controller),
             nip46ReviewQueueProvider.overrideWith((ref) => queue),
+            nip55SupportedProvider.overrideWithValue(nip55Supported),
           ],
           child: const MaterialApp(home: ApprovalScreen()),
         ),
@@ -1144,6 +1207,75 @@ void main() {
 
       expect(find.text('hello message'), findsOneWidget);
       expect(find.text('Remote Notes'), findsNothing);
+    });
+
+    // Making the NIP-46 controller opens its relays, so showing a request
+    // must not make it (#26, #49).
+    testWidgets('a NIP-55 request leaves the NIP-46 controller unmade', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.reset());
+      await nip55Controller.handleRawIntent({
+        'requestToken': 'sign-message-token',
+        'type': 'sign_message',
+        'content': 'hello message',
+        'currentUser': vaultController.state.activeIdentity!.publicKey,
+      });
+      var made = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            vaultControllerProvider.overrideWith((ref) => vaultController),
+            signerServiceProvider.overrideWithValue(signerService),
+            requestControllerProvider.overrideWith((ref) => requestController),
+            nip55GatewayProvider.overrideWithValue(nip55Gateway),
+            nip55ControllerProvider.overrideWith((ref) => nip55Controller),
+            relayProfileServiceProvider.overrideWithValue(profileService),
+            nip46ControllerProvider.overrideWith((ref) {
+              made += 1;
+              return _RecordingNip46Controller(
+                vaultService: vaultService,
+                vaultController: vaultController,
+              );
+            }),
+          ],
+          child: const MaterialApp(home: ApprovalScreen()),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('hello message'), findsOneWidget);
+      expect(made, 0);
+    });
+
+    // Where NIP-55 doesn't exist, as on iOS, the screen serves NIP-46 alone
+    // (#49).
+    testWidgets('without NIP-55, a NIP-46 request is shown and answered', (
+      tester,
+    ) async {
+      await nip55Controller.handleRawIntent({
+        'requestToken': 'sign-message-token',
+        'type': 'sign_message',
+        'content': 'hello message',
+        'currentUser': vaultController.state.activeIdentity!.publicKey,
+      });
+      final request = note('sign-1', 'remote note');
+
+      await pumpWithQueue(tester, [request], nip55Supported: false);
+
+      expect(find.text('hello message'), findsNothing);
+      expect(find.text('Remote Notes'), findsOneWidget);
+
+      await tester.tap(find.text('Sign event'));
+      await tester.pump();
+
+      expect(nip46Controller.approved, [request.key]);
+
+      // Nothing read the NIP-55 controller, so its review timer is still set.
+      await nip55Controller.rejectCryptoRequest();
     });
   });
 }

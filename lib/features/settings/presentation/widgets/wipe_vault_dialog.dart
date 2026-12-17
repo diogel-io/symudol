@@ -5,6 +5,7 @@ import 'package:symudol/app/diogel_log.dart';
 import '../../../../theme/tokens.dart';
 import '../../../nip46/application/nip46_feature.dart';
 import '../../../nip46/application/nip46_providers.dart';
+import '../../../nip55/application/nip55_feature.dart';
 import '../../../vault/application/vault_providers.dart';
 import '../../../vault/presentation/vault_failure_messages.dart';
 
@@ -25,6 +26,8 @@ Future<void> confirmAndWipeVault(BuildContext context, WidgetRef ref) async {
   // A build that hides NIP-46 doesn't mention it, though the wipe still
   // clears any sessions an earlier build stored (#26).
   final showConnections = ref.read(nip46EnabledProvider);
+  // Trusted apps are NIP-55 grants, which only Android has (#49).
+  final showTrustedApps = ref.read(nip55SupportedProvider);
   // Counted in the store: the NIP-46 controller starts relays when created,
   // and Forgot PIN has no vault key to read the sessions with (#32).
   final connectionCount = showConnections
@@ -41,6 +44,7 @@ Future<void> confirmAndWipeVault(BuildContext context, WidgetRef ref) async {
       identityCount: identityCount,
       connectionCount: connectionCount,
       showConnections: showConnections,
+      showTrustedApps: showTrustedApps,
     ),
   );
   if (confirmed != true || !context.mounted) return;
@@ -85,11 +89,16 @@ class WipeVaultDialog extends StatefulWidget {
   /// False in builds that hide NIP-46: the dialog then leaves connections out.
   final bool showConnections;
 
+  /// False where NIP-55 doesn't exist: the dialog then leaves Trusted apps
+  /// out (#49).
+  final bool showTrustedApps;
+
   const WipeVaultDialog({
     super.key,
     required this.identityCount,
     required this.connectionCount,
     this.showConnections = true,
+    this.showTrustedApps = true,
   });
 
   @override
@@ -121,7 +130,7 @@ class _WipeVaultDialogState extends State<WipeVaultDialog> {
           ? 'Every identity and its private key'
           : '${_plural(identityCount, 'identity', 'identities')} and '
                 '${identityCount == 1 ? 'its private key' : 'their private keys'}',
-      'Every Trusted app permission',
+      if (widget.showTrustedApps) 'Every Trusted app permission',
       if (widget.showConnections)
         connectionCount == null
             ? 'Every NIP-46 connection'

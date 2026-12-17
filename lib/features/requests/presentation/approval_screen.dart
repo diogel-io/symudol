@@ -3,15 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/tokens.dart';
 import '../../identity/domain/vault_identity.dart';
-import '../../nip46/application/nip46_providers.dart';
 import '../../nip46/domain/nip46_method.dart';
-import '../../nip55/application/nip55_providers.dart';
 import '../../permissions/domain/approval_timeframe.dart';
-import '../../permissions/domain/permission_parser.dart';
 import '../../vault/application/vault_providers.dart';
+import '../application/approval_providers.dart';
 import '../application/request_providers.dart';
 import '../domain/approval_context.dart';
-import '../domain/nostr_event_payload_parser.dart';
 import '../domain/request_trust_status.dart';
 import '../domain/signed_nostr_event.dart';
 import 'widgets/approval_context_section.dart';
@@ -30,17 +27,19 @@ class ApprovalScreen extends ConsumerStatefulWidget {
 class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
   @override
   Widget build(BuildContext context) {
-    final approval = _resolveContext(ref);
-    final nip55State = ref.watch(nip55ControllerProvider);
+    // The first request of the registered approval sources (#49): this screen
+    // reads no protocol's controller.
+    final approval = ref.watch(pendingApprovalProvider);
 
     if (approval == null) {
+      final status = ref.watch(approvalStatusProvider);
       return _EmptyApprovalState(
-        isLoading: nip55State.isLoading,
-        successMessage: nip55State.lastSuccessMessage,
-        failureMessage: nip55State.failure?.message,
+        isLoading: status.isLoading,
+        successMessage: status.successMessage,
+        failureMessage: status.failureMessage,
         activeIdentity: ref.watch(vaultControllerProvider).activeIdentity,
         onDismissMessages: () =>
-            ref.read(nip55ControllerProvider.notifier).clearMessages(),
+            ref.read(approvalActionsProvider).clearIdleMessages(),
       );
     }
 
@@ -48,59 +47,6 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
       key: ValueKey(approval.requestKey),
       approval: approval,
     );
-  }
-
-  ApprovalContext? _resolveContext(WidgetRef ref) {
-    final activeRequest = ref.watch(activeRequestProvider);
-    final nip55State = ref.watch(nip55ControllerProvider);
-    final requestState = ref.watch(requestControllerProvider);
-    final nip55Notifier = ref.read(nip55ControllerProvider.notifier);
-
-    if (activeRequest != null) {
-      final review = const NostrEventPayloadParser().review(activeRequest.eventPayload);
-      final isNip55 = nip55State.pendingSigningRequestId == activeRequest.id;
-      final canRemember = nip55Notifier.canRememberPendingSigningRequest(activeRequest.id);
-      final signedEvent = requestState.signedEvents[activeRequest.id];
-      return SigningApprovalContext(
-        request: activeRequest,
-        eventReview: review,
-        isNip55Request: isNip55,
-        canRemember: canRemember,
-        signedEvent: signedEvent,
-      );
-    }
-
-    final publicKeyRequest = nip55State.pendingPublicKeyRequest;
-    if (publicKeyRequest != null) {
-      final parsed = const PermissionParser().parse(publicKeyRequest.permissions);
-      final canRemember = nip55Notifier.canRememberPendingPublicKeyRequest();
-      return PublicKeyApprovalContext(
-        request: publicKeyRequest,
-        parsedPermissions: parsed,
-        canRemember: canRemember,
-        publicKeyToShare:
-            ref.watch(vaultControllerProvider).activeIdentity?.publicKey,
-      );
-    }
-
-    final cryptoRequest = nip55State.pendingCryptoRequest;
-    if (cryptoRequest != null) {
-      final canRemember = nip55Notifier.canRememberPendingCryptoRequest();
-      return CryptoApprovalContext(
-        request: cryptoRequest,
-        canRemember: canRemember,
-        activeIdentityPubkey:
-            ref.watch(vaultControllerProvider).activeIdentity?.publicKey,
-      );
-    }
-
-    // NIP-46 after NIP-55: an app on this phone is waiting in the foreground.
-    final remoteRequests = ref.watch(nip46ReviewQueueProvider);
-    if (remoteRequests.isNotEmpty) {
-      return RemoteSignerApprovalContext.fromPending(remoteRequests.first);
-    }
-
-    return null;
   }
 }
 
@@ -249,26 +195,16 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
     final approval = widget.approval;
     final vaultState = ref.watch(vaultControllerProvider);
     final activeIdentity = vaultState.activeIdentity;
-    final requestState = ref.watch(requestControllerProvider);
-    final nip55State = ref.watch(nip55ControllerProvider);
+    final status = ref.watch(approvalStatusProvider);
 
     // Derive the trust status and source info based on context type.
     final (trustStatus, sourceName, packageName, sourceVerified) = _sourceInfo(approval);
 
     // For signing: check for failure or completed state.
-    final displayFailureMsg = switch (approval) {
-      SigningApprovalContext() =>
-        requestState.failure?.message ?? nip55State.failure?.message,
-      // The client gets any failure as its answer; nothing to show here.
-      RemoteSignerApprovalContext() => null,
-      _ => nip55State.failure?.message,
-    };
-
-    final isLoading = switch (approval) {
-      SigningApprovalContext() => requestState.isLoading,
-      RemoteSignerApprovalContext() => false,
-      _ => nip55State.isLoading,
-    };
+    // From the source that produced the request. A NIP-46 client gets any
+    // failure as its answer, so its source shows none.
+    final displayFailureMsg = status.failureMessage;
+    final isLoading = status.isLoading;
 
     // Signing-specific: signed event and failed state.
     final signingCtx = approval is SigningApprovalContext ? approval : null;
@@ -449,77 +385,28 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
   // Actions
   // ---------------------------------------------------------------------------
 
-  Future<void> _onApprove(ApprovalContext approval) async {
-    final nip55 = ref.read(nip55ControllerProvider.notifier);
-    final requests = ref.read(requestControllerProvider.notifier);
+  Future<void> _onApprove(ApprovalContext approval) => ref
+      .read(approvalActionsProvider)
+      .approve(approval, _timeframeFor(approval));
+
+  Future<void> _onReject(ApprovalContext approval) => ref
+      .read(approvalActionsProvider)
+      .reject(approval, _timeframeFor(approval));
+
+  /// The chosen timeframe when the request can be remembered, so a rejection
+  /// remembered for "8 hours" expires (#5); otherwise just this once.
+  ApprovalTimeframe _timeframeFor(ApprovalContext approval) {
     final canRemember = switch (approval) {
       SigningApprovalContext(:final canRemember) => canRemember,
       PublicKeyApprovalContext(:final canRemember) => canRemember,
       CryptoApprovalContext(:final canRemember) => canRemember,
       RemoteSignerApprovalContext(:final canRemember) => canRemember,
     };
-    final timeframe =
-        canRemember ? _timeframe : ApprovalTimeframe.justOnce;
-
-    switch (approval) {
-      case SigningApprovalContext():
-        if (approval.isNip55Request) {
-          await nip55.approveSigningRequest(
-            approval.request.id,
-            timeframe: timeframe,
-          );
-        } else {
-          await requests.approveRequest(approval.request.id);
-        }
-      case PublicKeyApprovalContext():
-        await nip55.approvePublicKeyRequest(timeframe: timeframe);
-      case CryptoApprovalContext():
-        await nip55.approveCryptoRequest(timeframe: timeframe);
-      case RemoteSignerApprovalContext():
-        await ref
-            .read(nip46ControllerProvider.notifier)
-            .approveMethodRequest(approval.requestKey, timeframe: timeframe);
-    }
+    return canRemember ? _timeframe : ApprovalTimeframe.justOnce;
   }
 
-  Future<void> _onReject(ApprovalContext approval) async {
-    final nip55 = ref.read(nip55ControllerProvider.notifier);
-    final requests = ref.read(requestControllerProvider.notifier);
-    final canRemember = switch (approval) {
-      SigningApprovalContext(:final canRemember) => canRemember,
-      PublicKeyApprovalContext(:final canRemember) => canRemember,
-      CryptoApprovalContext(:final canRemember) => canRemember,
-      RemoteSignerApprovalContext(:final canRemember) => canRemember,
-    };
-    // The chosen timeframe, so a rejection remembered for "8 hours" expires (#5).
-    final timeframe =
-        canRemember ? _timeframe : ApprovalTimeframe.justOnce;
-
-    switch (approval) {
-      case SigningApprovalContext():
-        await requests.rejectRequest(approval.request.id);
-        await nip55.rejectSigningRequest(
-          approval.request.id,
-          timeframe: timeframe,
-        );
-      case PublicKeyApprovalContext():
-        await nip55.rejectPublicKeyRequest(timeframe: timeframe);
-      case CryptoApprovalContext():
-        await nip55.rejectCryptoRequest(timeframe: timeframe);
-      case RemoteSignerApprovalContext():
-        await ref
-            .read(nip46ControllerProvider.notifier)
-            .rejectMethodRequest(approval.requestKey, timeframe: timeframe);
-    }
-  }
-
-  void _dismissFailure(ApprovalContext approval) {
-    if (approval is SigningApprovalContext) {
-      ref.read(requestControllerProvider.notifier).clearFailure();
-    } else {
-      ref.read(nip55ControllerProvider.notifier).clearMessages();
-    }
-  }
+  void _dismissFailure(ApprovalContext approval) =>
+      ref.read(approvalActionsProvider).dismissFailure(approval);
 
   // ---------------------------------------------------------------------------
   // Helpers
