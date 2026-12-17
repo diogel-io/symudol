@@ -85,17 +85,11 @@ class IdentityTile extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      // Shrinks on a narrow screen, where the active tile's
-                      // buttons leave little room (#47).
-                      Flexible(
-                        child: Text(
-                          identity.displayName ?? 'Unnamed Identity',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: isActive ? DiogelColors.textPrimary : DiogelColors.textSecondary,
-                            fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-                          ),
+                      Text(
+                        identity.displayName ?? 'Unnamed Identity',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: isActive ? DiogelColors.textPrimary : DiogelColors.textSecondary,
+                          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
                       if (isActive) ...[
@@ -110,8 +104,6 @@ class IdentityTile extends ConsumerWidget {
                   ),
                   Text(
                     _truncateKey(_npubFor(identity.publicKey)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(

@@ -9,23 +9,11 @@ import '../domain/nip55_client_permission.dart';
 /// Syncs NIP-55 permission grants to the native Kotlin side so that
 /// [Nip55ContentProvider] can check remembered permissions synchronously
 /// without going through the Flutter engine.
-///
-/// Only Android has that native side. Elsewhere every call returns at once
-/// and sends nothing, so the private key never reaches a platform channel
-/// there (#48).
 class Nip55NativeMirrorSync {
   static const _channel = MethodChannel('io.diogel.symudol/nip55');
 
-  /// Whether a native NIP-55 side answers the channel. Defaults to Android.
-  final bool hasNativeSide;
-
-  Nip55NativeMirrorSync({bool? hasNativeSide})
-    : hasNativeSide =
-          hasNativeSide ?? defaultTargetPlatform == TargetPlatform.android;
-
   /// Sync the full grant list to the native SharedPreferences mirror.
   Future<void> syncGrants(List<Nip55PermissionGrant> grants) async {
-    if (!hasNativeSide) return;
     try {
       final payload = jsonEncode(grants.map((g) => g.toJson()).toList());
       diogelLog('Nip55NativeMirrorSync: syncing ${grants.length} grants (${payload.length} bytes)');
@@ -39,7 +27,6 @@ class Nip55NativeMirrorSync {
   /// Set the active identity's public key in the native mirror
   /// so ContentProvider can check currentUser matching.
   Future<void> setActiveIdentityPubkey(String? pubkey) async {
-    if (!hasNativeSide) return;
     try {
       await _channel.invokeMethod<void>('setNip55ActiveIdentityPubkey', pubkey ?? '');
     } catch (e) {
@@ -54,8 +41,6 @@ class Nip55NativeMirrorSync {
     required String publicKey,
     required String localId,
   }) async {
-    // Checked before the key is copied, so it is never sent off Android.
-    if (!hasNativeSide) return;
     // Sent as raw bytes, which arrive as a byte[] the native side can zero,
     // never as a JVM String (#9).
     final keyBytes = hexToKeyBytes(privateKey);
@@ -75,7 +60,6 @@ class Nip55NativeMirrorSync {
   /// Have the native side clear the key after [delay], unless
   /// [clearLockDeadline] is called first. Holds without the Flutter engine.
   Future<void> setLockDeadline(Duration delay) async {
-    if (!hasNativeSide) return;
     try {
       await _channel.invokeMethod<void>(
         'setNip55LockDeadline',
@@ -88,7 +72,6 @@ class Nip55NativeMirrorSync {
 
   /// The app is in the foreground again: the native key has no deadline.
   Future<void> clearLockDeadline() async {
-    if (!hasNativeSide) return;
     try {
       await _channel.invokeMethod<void>('clearNip55LockDeadline');
     } catch (e) {
@@ -102,7 +85,6 @@ class Nip55NativeMirrorSync {
   /// Unlike the other calls here this rethrows, so the wipe can report that
   /// it did not finish. A build with no native side has nothing to wipe.
   Future<void> wipeNativeState() async {
-    if (!hasNativeSide) return;
     try {
       await _channel.invokeMethod<void>('wipeNip55NativeState');
     } on MissingPluginException {
@@ -113,7 +95,6 @@ class Nip55NativeMirrorSync {
   /// Clear the active key from the native crypto bridge
   /// (called when the vault locks).
   Future<void> clearActiveKey() async {
-    if (!hasNativeSide) return;
     try {
       await _channel.invokeMethod<void>('clearNip55ActiveKey');
     } catch (e) {

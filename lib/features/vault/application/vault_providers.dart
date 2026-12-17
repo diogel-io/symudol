@@ -1,7 +1,6 @@
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
-import 'package:symudol/features/vault/data/install_marker.dart';
 import 'package:symudol/features/vault/data/secure_storage_vault_store.dart';
 import 'package:symudol/features/vault/domain/vault_service.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -20,11 +19,6 @@ final vaultStoreProvider = Provider<VaultStore>((ref) {
   return SecureStorageVaultStore();
 });
 
-/// Tells a reinstall from an upgrade on iOS (#51). Tests override it.
-final installMarkerProvider = Provider<InstallMarker>((ref) {
-  return const FileInstallMarker();
-});
-
 /// Provider for the [VaultService] implementation.
 ///
 /// It gets the NIP-55 and NIP-46 stores so a wipe can erase them too (#20).
@@ -37,8 +31,6 @@ final vaultServiceProvider = Provider<VaultService>((ref) {
     nip55PermissionStore: ref.watch(nip55PermissionStoreProvider),
     nip46SessionStore: ref.watch(nip46SessionStoreProvider),
     wipeNativeState: nativeSync.wipeNativeState,
-    // Wipes a vault left in the Keychain by an earlier install, on iOS (#51).
-    installMarker: ref.watch(installMarkerProvider),
   );
 });
 

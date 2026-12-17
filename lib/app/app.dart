@@ -66,7 +66,6 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Off Android the NIP-55 gateway is a no-op, so this returns at once (#48).
       ref.read(nip55ControllerProvider.notifier).consumePendingNativeIntent();
       _startNip46Links();
     });

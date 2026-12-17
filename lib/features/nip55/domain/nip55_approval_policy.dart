@@ -1,5 +1,4 @@
 import 'package:symudol/features/vault/domain/vault_state.dart';
-import 'package:symudol/features/requests/domain/self_decrypt.dart';
 
 import 'nip55_client.dart';
 import 'nip55_client_permission.dart';
@@ -89,16 +88,6 @@ class Nip55ApprovalPolicy {
       if (grant.decision == Nip55PermissionDecision.reject) {
         return AutoReject(grant, 'User remembered rejection for this client.');
       }
-    }
-
-    // Data the account encrypted to itself is never read on a remembered
-    // allow: the user is asked each time, and it can't be remembered.
-    if (isSelfDecrypt(
-      method: request.method.wireName,
-      peerPubkey: request.pubkey,
-      activePubkey: activeIdentityPubkey,
-    )) {
-      return const RequireReview(selfDecryptReviewReason, canRemember: false);
     }
 
     for (final grant in matching) {

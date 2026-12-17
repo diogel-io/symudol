@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
@@ -5,20 +7,14 @@ import 'package:symudol/features/nip55/data/secure_storage_nip55_permission_stor
 import 'package:symudol/features/nip55/domain/nip55_permission_store.dart';
 import 'package:symudol/features/requests/application/request_providers.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import 'nip55_controller.dart';
 import 'nip55_permission_controller.dart';
 
-/// The NIP-55 method channel on Android. Every other platform gets a no-op
-/// gateway, since nothing answers the channel there (#48).
 final nip55GatewayProvider = Provider<Nip55Gateway>((ref) {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    return Nip55MethodChannelGateway();
-  }
-  return const NoopNip55Gateway();
+  return Nip55MethodChannelGateway();
 });
 
 /// Fetches the launcher icon for a requesting Android app, keyed by package

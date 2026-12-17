@@ -35,25 +35,19 @@ void main() {
     network = FakeProfileNetworkStore();
   });
 
-  Future<void> pumpAccounts(
-    WidgetTester tester, {
-    Size physicalSize = const Size(1080, 2400),
-    double devicePixelRatio = 1.0,
-  }) async {
-    tester.view.physicalSize = physicalSize;
-    tester.view.devicePixelRatio = devicePixelRatio;
+  Future<void> pumpAccounts(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.reset());
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          vaultServiceProvider.overrideWithValue(service),
-          vaultControllerProvider.overrideWith((ref) => controller),
-          profileNetworkStoreProvider.overrideWithValue(network),
-          relayProfileServiceProvider.overrideWithValue(profiles),
-        ],
-        child: const MaterialApp(home: AccountsScreen()),
-      ),
-    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        vaultServiceProvider.overrideWithValue(service),
+        vaultControllerProvider.overrideWith((ref) => controller),
+        profileNetworkStoreProvider.overrideWithValue(network),
+        relayProfileServiceProvider.overrideWithValue(profiles),
+      ],
+      child: const MaterialApp(home: AccountsScreen()),
+    ));
     await tester.pumpAndSettle();
   }
 
@@ -238,22 +232,5 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Load profile'));
     await tester.pumpAndSettle();
     expect(find.text("Couldn't reach the relays"), findsOneWidget);
-  });
-
-  // The iOS simulator smoke test found the active tile's name overflowing on
-  // a phone-width screen, behind its four buttons (diogel-io/symudol#47).
-  testWidgets('a long name fits on a phone-width screen', (tester) async {
-    await controller.createIdentity(
-      displayName: 'A rather long display name for a phone',
-    );
-    // An iPhone's 390 by 844 points, at 3x.
-    await pumpAccounts(
-      tester,
-      physicalSize: const Size(1170, 2532),
-      devicePixelRatio: 3.0,
-    );
-
-    expect(tester.takeException(), isNull);
-    expect(find.byType(IdentityTile), findsNWidgets(3));
   });
 }

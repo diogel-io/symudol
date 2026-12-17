@@ -191,33 +191,6 @@ flutter build apk --release --dart-define=SYMUDOL_ENABLE_NIP46=true
 
 The flag is `kNip46Enabled` in `lib/features/nip46/application/nip46_feature.dart`.
 
-## iOS
-
-The `ios/` runner project exists (#46), but Symudol doesn't run on iOS yet. CI builds it on a macOS
-runner without code signing, to check that the project and its plugins compile:
-
-```bash
-flutter build ios --no-codesign --debug
-```
-
-A smoke test runs the real app on an iPhone simulator, against the real Keychain, Argon2id and
-secp256k1: it sets up a vault, adds an identity, locks and unlocks (#47). It erases the app's
-stored vault first. Boot a simulator, then:
-
-```bash
-flutter test integration_test/ios_smoke_test.dart -d <simulator id>
-```
-
-Both need macOS and Xcode. On Linux, rely on the `ios-build` and `ios-simulator` jobs in
-`.github/workflows/ios.yml`. They run when a pull request or push changes `lib/`,
-`integration_test/`, `ios/`, `pubspec.yaml` or `pubspec.lock`, because macOS runners can queue for
-a long time; to check any other branch, start the iOS workflow by hand from the Actions tab.
-Plugins come in through Swift Package Manager, so there is no Podfile.
-
-It isn't a shippable app until the NIP-55 UI is hidden on iOS (#49) and the threat model covers
-iOS. The NIP-55 calls are guarded on iOS (#48), signing and TestFlight are set up (#52), and the
-Keychain keeps data on this device only, with a reinstall wiping an old vault (#51).
-
 ## Security
 
 To report a vulnerability, follow [SECURITY.md](SECURITY.md): use GitHub private vulnerability

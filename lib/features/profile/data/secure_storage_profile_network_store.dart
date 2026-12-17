@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:symudol/app/secure_storage_options.dart';
 import 'package:symudol/app/diogel_log.dart';
 
 import '../domain/profile_network_settings.dart';
@@ -16,7 +15,7 @@ class SecureStorageProfileNetworkStore implements ProfileNetworkStore {
   final FlutterSecureStorage _storage;
 
   SecureStorageProfileNetworkStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? symudolSecureStorage;
+    : _storage = storage ?? const FlutterSecureStorage();
 
   @override
   Future<ProfileNetworkSettings> read() async {

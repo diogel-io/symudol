@@ -84,14 +84,6 @@ private fun columnProblem(method: String, answer: ProviderAnswer): String? {
         missing.isNotEmpty() -> "$method is missing ${missing.sorted().joinToString()}"
         method == "sign_event" && answer.columns["signature"] != answer.columns["result"] ->
             "sign_event signature and result differ"
-        // The hex key in result and event, its npub in signature for Fountain (#165).
-        method == "get_public_key" && !Nostr.isHex(answer.columns["result"], 64) ->
-            "get_public_key result is not a 64-hex public key"
-        method == "get_public_key" && answer.columns["event"] != answer.columns["result"] ->
-            "get_public_key result and event differ"
-        method == "get_public_key" && answer.columns["result"]?.let(Nostr::npub) != answer.columns["signature"] ->
-            "get_public_key signature is not the npub of result"
-        method == "get_public_key" -> null
         method != "sign_event" && RESULT_COLUMNS.map { answer.columns[it] }.toSet().size != 1 ->
             "$method result columns differ"
         else -> null
@@ -326,7 +318,7 @@ object Scenarios {
                 providerRoundTrip("nip44_encrypt", "nip44_decrypt", pubkey, { columnProblem("nip44_decrypt", it) }) { nip44 ->
                     providerRoundTrip("nip04_encrypt", "nip04_decrypt", pubkey, { columnProblem("nip04_decrypt", it) }) { nip04 ->
                         val all = problems + listOfNotNull(nip44, nip04)
-                        if (all.isEmpty()) pass("signature, result and event on every method; package and the npub in signature on get_public_key")
+                        if (all.isEmpty()) pass("signature, result and event on every method; package on get_public_key")
                         else fail(all.joinToString("; "))
                     }
                 }
@@ -354,22 +346,6 @@ object Scenarios {
                 }
             }
             next(0, emptyList())
-        },
-
-        Scenario("provider_self_decrypt", "Provider: a remembered decrypt does not read the account's own data", 60_000) {
-            // The intent round trips remembered nip44_decrypt and nip04_decrypt. A decrypt whose
-            // counterparty is the account itself must still not be answered in the background
-            // (GHSA-3626-rh3h-mqfg); the same grant still answers another peer (provider_columns).
-            val pubkey = requirePubkey() ?: return@Scenario
-            queryEach(
-                listOf(
-                    Check("nip44_decrypt", arrayOf("AgAAAA", pubkey, pubkey), notAnswered("nip44_decrypt to self")),
-                    Check("nip04_decrypt", arrayOf("AAAA?iv=AAAA", pubkey, pubkey), notAnswered("nip04_decrypt to self")),
-                ),
-            ) { problems ->
-                if (problems.isEmpty()) pass("no decrypt to the account itself answered in the background")
-                else fail(problems.joinToString("; "))
-            }
         },
 
         Scenario("provider_decrypt_zap_event", "decrypt_zap_event: intent, then provider", 150_000) {

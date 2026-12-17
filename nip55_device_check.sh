@@ -44,7 +44,6 @@ SCENARIOS=(
   provider_after_grant
   provider_columns
   provider_bound
-  provider_self_decrypt
   provider_decrypt_zap_event
   intent_sign_message_event_serialisation
   provider_sign_message_event_serialisation
@@ -69,7 +68,7 @@ hint() {
       echo "Approve NIP-04 encrypt, then NIP-04 decrypt; remember both." ;;
     intent_reject)
       echo "Reject signing the kind 7 reaction. Do not remember the decision." ;;
-    provider_after_grant | provider_columns | provider_bound | provider_self_decrypt)
+    provider_after_grant | provider_columns | provider_bound)
       echo "Nothing to tap. Keep Symudol unlocked." ;;
     provider_decrypt_zap_event)
       echo "Approve decrypting the zap event and remember it. Keep Symudol unlocked." ;;
@@ -88,7 +87,7 @@ timeout_for() {
   case "$1" in
     provider_before_grant | provider_sign_message_event_serialisation) echo 40 ;;
     intent_sign_message_event_serialisation | intent_forged_identity) echo 45 ;;
-    provider_after_grant | provider_columns | provider_bound | provider_self_decrypt) echo 75 ;;
+    provider_after_grant | provider_columns | provider_bound) echo 75 ;;
     provider_broad_grant | provider_decrypt_zap_event) echo 165 ;;
     intent_nip44_round_trip | intent_nip04_round_trip) echo 195 ;;
     *) echo 135 ;;

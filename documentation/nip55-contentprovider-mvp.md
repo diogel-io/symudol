@@ -88,7 +88,7 @@ them (diogel-io/symudol#19, REQ-NIP55-003):
 | Method | Columns |
 |--------|---------|
 | `sign_event` | `signature` and `result` (the signature), `event` (the signed event JSON) |
-| `get_public_key` | `result` and `event` (the hex pubkey), `signature` (the same key as an npub, which Fountain reads; diogel-io/symudol#165), `package` (Symudol's package name) |
+| `get_public_key` | `signature`, `result` and `event` (the pubkey), `package` (Symudol's package name) |
 | Every other method | `signature`, `result` and `event`, all the same value |
 
 Symudol does not send permission `results` on `get_public_key` in 1.0.0. No
@@ -110,10 +110,7 @@ vault key instead.
 
 - **`null`**: returned when there is no remembered grant, the vault is locked, or
   the projection is missing required fields. The client falls back to a foreground
-  Intent. It is also returned for a `nip04_decrypt` or `nip44_decrypt` whose
-  counterparty is the active account, whatever allow is remembered: that reads
-  data the account encrypted to itself, so the user is asked each time (T30 in
-  [threat-model.md](threat-model.md)).
+  Intent.
 - **Rejected cursor** (`rejected` column, value `true`): returned only when there
   is an explicit remembered reject grant. The client should not prompt the user
   again for that operation.

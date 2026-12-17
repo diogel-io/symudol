@@ -2,11 +2,10 @@
 
 Status: current
 
-Baseline: `diogel-io/symudol` `v1.0.0` (`55acf6d`)
+Baseline: `diogel-io/symudol` `master` at `5057dca`
 
 This model was first written in the Diogel workspace against `22fca1e` and moved here, re-checked
-against `5057dca`. The 1.0.0 security review re-read every control and the rest of this document
-against the release head, and the baseline moved to `v1.0.0` once it shipped.
+against `5057dca`.
 
 ## How to read and maintain this document
 
@@ -29,9 +28,8 @@ to use a key, how the user decides, how the key is kept, and what the app sends 
 It covers NIP-55 (intents and the background ContentProvider), NIP-46 (remote signing over relays),
 the vault, its backups and exports, and the native key copy.
 
-iOS is not modelled here, except how the app stores data on iOS (B5, T12 and T31, #51). Its
-key-access design is open in diogel-io/workspace#41, and the iOS threats are listed as open items
-in section 9.
+iOS is not modelled here. Its key-access design is open in diogel-io/workspace#41, and the iOS
+threats are listed as open items in section 9.
 
 Code paths are relative to this repository. Android code is under
 `android/app/src/main/kotlin/io/diogel/symudol/` and its tests under
@@ -56,9 +54,6 @@ the 2026-10-04 gap analysis in the Diogel workspace.
 | Event content and plaintext | Memory during a request, the approval screen, the clipboard in the browser flow (every copy marked sensitive, #94) | Reveals what the user says, to whom, and what they decrypt |
 | App signing key | Offline, outside every repository, with an offline backup; Play App Signing holds a copy (#37, T22) | Signs every install from Google Play. Whoever has it can ship an update that installs over Symudol. A release APK built locally is signed with the upload or debug key, and is a test build that is never distributed |
 | Upload key | Offline on the release machine with an offline backup, and in repository secrets for the release workflow's publish job (#89); Play holds only its certificate (#37, T22) | Signs bundles for Play and the APK shared on GitHub and Zapstore. A leak lets someone upload a draft release once they also hold the Play service account; Play can reset it. It never carries the app signing key's weight: Play resigns with the app signing key, so Android does not treat it as authoritative for updates |
-| Apple Distribution certificate | Encrypted with `MATCH_PASSWORD` in the private repository `diogel-io/symudol-ios-signing`, written by fastlane match; imported into a temporary keychain on the macOS runner for each TestFlight run (#52, T22) | Signs iOS builds for App Store Connect. A leak lets someone sign a build, but uploading it also needs an App Store Connect key, and nothing reaches users without testers being added or App Review. Apple re-signs what it distributes, so it never decides what installs over Symudol |
-| App Store Connect API key | The `.p8` file offline with a backup, and in the `ios-testflight` environment's secrets, which only `master` can use (#52, T22) | Team key with App Manager access. Whoever has it can upload builds, read and manage the app in App Store Connect, and add TestFlight testers. Revocable in App Store Connect |
-| Signing repository's GitHub App key | The private key of the `symudol-ios-signing` App, offline with a backup and in the `ios-testflight` environment's secrets (#52, T22) | Reads the encrypted certificate repository; with Contents write, as during the one-time bootstrap, it could also rewrite or delete it. Useless for signing without `MATCH_PASSWORD` |
 | Which apps and clients the user uses | Remembered decisions, NIP-46 sessions, relay traffic | Reveals the user's Nostr apps and the identities they hold |
 
 ## 2. Trust Boundaries
@@ -67,9 +62,9 @@ the 2026-10-04 gap analysis in the Diogel workspace.
 |---|----------|-------------------|
 | B1 | Client app to the `nostrsigner:` intent | `Nip55BridgeActivity.kt` (exported) takes the caller only from Android's `callingPackage` and its signing certificate, never from extras. It registers the request in `Nip55Handoff.kt` under an unguessable token. A foreground rate limit applies (5 `get_public_key` or 3 other requests per caller, method and kind every 30 s; `Nip55BridgeActivity.kt:29-34`) |
 | B2 | Client app to the ContentProvider | `Nip55ContentProvider.kt` (exported, nine authorities, no permission) takes the caller from `callingPackage`. `ping` is a capability probe answered `pong` to any caller, before these checks (`Nip55ContentProvider.kt:47-50`); it reveals only that Symudol is installed. Every other method is answered only for a remembered decision for that package and certificate, for the active identity. `get_public_key` is answered from the persisted identity even while the vault is locked (`Nip55ContentProvider.kt:108-110`; an accepted risk in section 7); every other method needs the native key to be live and otherwise returns nothing. A query waits at most 500 ms for Dart (`Nip55ProviderBridge.kt:18`) |
-| B3 | Bridge and links to MainActivity | MainActivity is exported as the launcher. It reads only a token from a NIP-55 intent; `Nip55RequestRouter.kt` sends each answer only to the bridge that owns the request. `nostrconnect:` links reach MainActivity through `Nip46LinkAlias`, which is disabled until Dart enables it, so a build that hides NIP-46 leaves it off. A link is handed to Dart once and never logged (`AndroidManifest.xml:71-82`, `Nip46Links.kt:11-17`) |
+| B3 | Bridge and links to MainActivity | MainActivity is exported as the launcher. It reads only a token from a NIP-55 intent; `Nip55RequestRouter.kt` sends each answer only to the bridge that owns the request. `nostrconnect:` links reach MainActivity through `Nip46LinkAlias`, which is disabled until Dart enables it, so a build that hides NIP-46 leaves it off. A link is handed to Dart once and never logged (`AndroidManifest.xml:70-82`, `Nip46Links.kt:11-17`) |
 | B4 | Native code to Dart | MethodChannel. Signing always crosses to Dart through `Nip55ProviderBridge.kt`; native code never signs (#12) |
-| B5 | App to device storage and backups | `flutter_secure_storage` for the vault, grants and NIP-46 sessions. The manifest sets `android:allowBackup="false"`, and `data_extraction_rules.xml` excludes every domain from cloud backup and device transfer (#15). An encrypted backup file leaves the app only to a location the user picks (#25). On iOS (#51), every store uses the Keychain with `first_unlock_this_device` and no iCloud sync (`lib/app/secure_storage_options.dart`), and a vault found with no install marker, left by an earlier install, is wiped at start (`VaultServiceImpl._wipeAfterReinstall`) |
+| B5 | App to device storage and backups | `flutter_secure_storage` for the vault, grants and NIP-46 sessions. The manifest sets `android:allowBackup="false"`, and `data_extraction_rules.xml` excludes every domain from cloud backup and device transfer (#15). An encrypted backup file leaves the app only to a location the user picks (#25) |
 | B6 | App to relays and servers | NIP-46 traffic to each session's relays (default `wss://relay.damus.io` and `wss://nos.lol`; `nip46_controller.dart:89-92`). Only when the user asks: profile and NIP-65 relay-list lookups and publishing, to the identity's own relays, the default relays (damus, nos.lol, primal) and the indexers (purplepag.es, profiles.nostr1.com, relay.nos.social), all configurable in Settings (`lib/features/profile/domain/profile_relays.dart:9-22`); Blossom uploads to `https://blossom.primal.net` by default (`profile_network_settings.dart:5`); NIP-05 checks over HTTPS |
 | B7 | User to the approval screen | `ApprovalScreen` shows the caller, method, kind and content, with "remember" and a timeframe, for NIP-55 and NIP-46 requests |
 | B8 | App to the NIP-46 foreground service | `Nip46ForegroundService` is not exported, holds no keys and does no crypto, and is stopped when MainActivity goes (#29; `AndroidManifest.xml:83-91`, `Nip46ForegroundService.kt:19`) |
@@ -107,7 +102,7 @@ unlocked the bootloader.
 | T9 | A hostile app or client floods the user with approval screens until one is approved by habit | Foreground rate limit at B1. One review at a time: a second request is completed by a remembered decision, deferred, or rejected without touching the active one. A NIP-46 session may have at most 20 requests waiting for review (`nip46_controller.dart:99`) | #68 (closed, tests) | Habituation across separate bursts remains |
 | T10 | An approval leaves the user unable to tell what they are signing | `ApprovalScreen` shows caller, method, kind label (`nostr_event_kind_registry.dart`) and content, and marks broad requests | Kind 5 and 31234 briefs (done) | Unknown kinds are shown with a range label, not a description |
 | T11 | Event content, plaintext or grants reach logcat, where other tools and bug reports can read them (gap analysis M6) | Kotlin logs only through `DiogelLog`: debug lines exist only in debug builds, and warnings carry only the exception class (`DiogelLog.kt:5-20`). R8 strips `Log.v/d/i` from release builds (`android/app/proguard-rules.pro:4-8`). Dart logs only through `diogelLog` (`lib/app/diogel_log.dart`) | #14 (closed, PR #92) | Low. See F1 |
-| T12 | A backup or device transfer copies the vault, grants and NIP-46 session keys off the phone (gap analysis M7) | `android:allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes every domain from `cloud-backup` and `device-transfer`, which Android 12 and above still allow with the flag alone. `BackupPolicyTest` checks both. On iOS, Keychain items are this-device-only and never synchronizable (#51), so an encrypted backup restores them only to the same phone | #15 (closed), #51 | Low. Backups taken by earlier builds expire on Android's schedule. Keys move to a new phone only through a user-requested nsec export (#24, T24) or an encrypted backup file (#25, T25) |
+| T12 | A backup or device transfer copies the vault, grants and NIP-46 session keys off the phone (gap analysis M7) | `android:allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes every domain from `cloud-backup` and `device-transfer`, which Android 12 and above still allow with the flag alone. `BackupPolicyTest` checks both | #15 (closed) | Low. Backups taken by earlier builds expire on Android's schedule. Keys move to a new phone only through a user-requested nsec export (#24, T24) or an encrypted backup file (#25, T25) |
 | T13 | The nsec import field, decrypted previews or the key are captured by screenshot, screen recording or the recent-apps preview (gap analysis M9) | `FLAG_SECURE` is set app-wide on MainActivity's window before `super.onCreate`, so every Flutter screen and dialog is covered from the first frame (`MainActivityWindowTest`). The nsec import fields turn off IME personalised learning | #15 (closed) | Low. Every clipboard copy is marked sensitive (#94, `SensitiveClipboard.kt`), selections of secrets cannot be copied (#96, `lib/app/sensitive_selection.dart`), and a copied nsec is cleared after 60 s |
 | T14 | A finder with a stolen phone guesses the 6-digit PIN (gap analysis M8) | Argon2id at 64 MiB, 3 passes, 1 lane. Each attempt is counted before the check. The lockout escalates from 30 s at 5 failures to a 24 h cap from 14, is timed on `elapsedRealtime` plus the boot count, and restarts on reboot (`vault_service_impl.dart:65,78-98`). An optional wipe follows 10, 15 or 20 failures ([pin-protection.md](pin-protection.md)) | #16 (closed, PR #100) | A 6-digit PIN has 10^6 values. A successful biometric unlock clears the lockout (T23) |
 | T15 | Unlocking is treated as consent to the request that was waiting | After an unlock the waiting request goes back through the approval policy (`resumePendingAfterUnlock`): a remembered decision completes it, anything else is shown for review | Existing behaviour | Low |
@@ -117,26 +112,23 @@ unlocked the bootloader.
 | T19 | A NIP-46 request that needs review is never shown, and the client times out | NIP-46 requests are reviewed on the Approval screen (`pendingMethodRequests`, `lib/features/nip46/application/nip46_providers.dart:72`). A request that times out is answered with an error | #27 (closed, PRs #134 and #135) | Low |
 | T20 | Relays learn which pubkeys the user holds and when the app is opened | Profiles are fetched only when the user asks, after a confirmation that names the relays | #83 (closed, PR #90). See F3 | When the user asks, the named relays learn the pubkey and the IP address |
 | T21 | A relay replays or reorders NIP-46 requests | Events from any key other than the session's client are dropped. Subscriptions use `since`. Duplicate event ids are ignored | #30 (closed, PR #112) | Low |
-| T22 | A malicious update is signed with a stolen or leaked key and installs over Symudol, or a debug-signed build is shipped (gap analysis R1) | Two keys (#37). The app signing key signs what users install; it is kept offline with an offline backup, and Play App Signing holds a copy that Google encrypted on upload with PEPK. The upload key signs release builds when it is configured, and the bundle sent to Play is the only one distributed; on the release machine it comes from the gitignored `android/key.properties` or `SYMUDOL_UPLOAD_*` variables (`android/app/build.gradle.kts`), and for CI publishing (#89) its keystore lives only in repository secrets, decoded to a job-local file the runner deletes on every outcome. `bundleRelease` fails without it, so a Play bundle is never debug-signed. Before any upload, the release workflow verifies the APK's signer against the upload key's SHA-256 fingerprint, so the wrong key leaves a dead run rather than a bad release. A lost or leaked upload key is reset through Play without changing the app's signature. Both SHA-256 fingerprints are recorded in `documentation/releasing.md`. iOS (#52): builds are signed on a macOS runner by `.github/workflows/ios-testflight.yml`, started by hand, with secrets in an environment only `master` can use. The distribution certificate comes from the match repository, decrypted with `MATCH_PASSWORD`, through a GitHub App token that reaches only that repository and is read-only except on the bootstrap run; the API key `.p8` is decoded to a job-local file deleted on every outcome. Uploads go to internal TestFlight with no testers, and Apple re-signs everything it distributes | #37, #89, #52 | A leaked app signing key lets anyone sign an update that installs over Symudol, and cannot be rotated for existing installs; it is kept offline for that reason. Direct APKs signed with it are out of scope for 1.0. The upload key in CI secrets is an accepted risk in section 7, as are the iOS signing secrets |
+| T22 | A malicious update is signed with a stolen or leaked key and installs over Symudol, or a debug-signed build is shipped (gap analysis R1) | Two keys (#37). The app signing key signs what users install; it is kept offline with an offline backup, and Play App Signing holds a copy that Google encrypted on upload with PEPK. The upload key signs release builds when it is configured, and the bundle sent to Play is the only one distributed; on the release machine it comes from the gitignored `android/key.properties` or `SYMUDOL_UPLOAD_*` variables (`android/app/build.gradle.kts`), and for CI publishing (#89) its keystore lives only in repository secrets, decoded to a job-local file the runner deletes on every outcome. `bundleRelease` fails without it, so a Play bundle is never debug-signed. Before any upload, the release workflow verifies the APK's signer against the upload key's SHA-256 fingerprint, so the wrong key leaves a dead run rather than a bad release. A lost or leaked upload key is reset through Play without changing the app's signature. Both SHA-256 fingerprints are recorded in `documentation/releasing.md` | #37, #89 | A leaked app signing key lets anyone sign an update that installs over Symudol, and cannot be rotated for existing installs; it is kept offline for that reason. Direct APKs signed with it are out of scope for 1.0. The upload key in CI secrets is an accepted risk in section 7 |
 | T23 | The vault is unlocked with a biometric the owner didn't choose to give: a finder enrols their own fingerprint, or forces the owner's finger | Biometric unlock is opt-in and needs the PIN to turn on. The Keystore key needs `BIOMETRIC_STRONG` for each use and is invalidated when a fingerprint is added (`BiometricVault.kt:244-248`). The PIN is needed after a reboot or 72 h from the last PIN check (`vault_service_impl.dart:69`; [biometric-unlock.md](biometric-unlock.md)) | #23 (closed, PR #107; hardening PR #109) | A forced finger works within 72 h of the last PIN, as with any phone's fingerprint unlock. A fingerprint unlock also clears a PIN lockout |
 | T24 | The nsec is shown or copied to someone other than the owner, or handed out after the vault locks | The export screen warns first, asks for the PIN (charged like an unlock) and keeps the key hidden until the user asks. A copy is marked sensitive and cleared after 60 s. A lock that starts during the export hands out nothing (`vault_service_impl.dart:857-893`, `export_key_screen.dart:12-20`) | #24 (closed, PR #132) | Once shown or copied, the key is outside Symudol's control |
 | T25 | A stolen backup file is opened by guessing its passphrase, or a crafted file exhausts the phone on restore | A backup needs the PIN and a passphrase of at least 12 characters (`vault_service_impl.dart:795-807`). Keys are NIP-49 `ncryptsec` under scrypt `log_n` 16. Restore refuses a cost above `log_n` 20, files over 1 MiB and more than 100 identities (`nip49.dart:17-21`, `vault_backup.dart:14-17`) | #25 (closed, PR #130) | A weak passphrase can be guessed offline |
-| T26 | The vault is erased by accident, or by a finder | Wipe Vault in Settings needs `WIPE` typed and names what is lost (`wipe_vault_dialog.dart`). Forgot PIN explains and offers the same wipe. The wipe after failed PINs is off by default and can only be set while unlocked (`vault_service_impl.dart:58-60,566-580,1169-1170`). A NIP-55 client waiting for unlock is answered when the wipe finishes (#104) | #20, #22, #16 (closed) | A finder can erase the keys; recovery needs a backup or an exported key |
-| T27 | Symudol signs and publishes an event of its own that the user did not mean to send | Profiles (kind 0, #41) and relay lists (kind 10002, #88) are signed only after a confirmation that names what is published, the identity that signs it and each relay (`lib/features/profile/presentation/publish_dialog.dart:6-8,25`). The dialog doesn't repeat the event's content: the user sees the fields on the edit screen just before, and a profile also keeps any fields of the latest published profile that Symudol doesn't edit. A Blossom upload authorisation (kind 24242, #43) is signed only after a confirmation that names the upload server; that dialog doesn't show the authorisation itself (`profile_edit_screen.dart:201-217,755-781`; the authorisation is `blossom_client.dart:12,32-48`) | #41, #88, #43 (closed) | The named relays and the Blossom server learn the pubkey and the IP address |
-| T28 | A NIP-05 check is used to probe the user's local network, or runs without the user asking | NIP-05 is checked only when the user asks. Identifiers with an IP address, a port, a path or a local-network domain are refused (`lib/features/profile/data/nip05_client.dart:46-54,64-87`) | #44 (closed, PR #131) | The identifier's domain learns the IP address when the user asks |
+| T26 | The vault is erased by accident, or by a finder | Wipe Vault in Settings needs `WIPE` typed and names what is lost (`wipe_vault_dialog.dart`). Forgot PIN explains and offers the same wipe. The wipe after failed PINs is off by default and can only be set while unlocked (`vault_service_impl.dart:60,566-570`). A NIP-55 client waiting for unlock is answered when the wipe finishes (#104) | #20, #22, #16 (closed) | A finder can erase the keys; recovery needs a backup or an exported key |
+| T27 | Symudol signs and publishes an event of its own that the user did not mean to send | Profiles (kind 0, #41), relay lists (kind 10002, #88) and Blossom upload authorisations (kind 24242, #43) are signed only after a confirmation that shows what is signed and names the relays (`lib/features/profile/presentation/publish_dialog.dart:6-8,25`, `blossom_client.dart:11-15`) | #41, #88, #43 (closed) | The named relays and the Blossom server learn the pubkey and the IP address |
+| T28 | A NIP-05 check is used to probe the user's local network, or runs without the user asking | NIP-05 is checked only when the user asks. Identifiers with an IP address, a port, a path or a local-network domain are refused (`lib/features/profile/data/nip05_client.dart:43-60`) | #44 (closed, PR #131) | The identifier's domain learns the IP address when the user asks |
 | T29 | A `nostrconnect:` link or QR code pairs a client the user did not approve, or leaks its secret | The link alias is off unless NIP-46 is enabled. The link is handed to Dart once and never logged. A nostrconnect session opens its relays only once the user approves the connection (`nip46_controller.dart:339-342`), and a re-pairing replaces an unused session only after approval | #31 (closed, PR #140) | Low |
-| T30 | A client with a remembered decrypt decision reads data the account encrypted to itself, such as NIP-78 app data and wallet backups, NIP-51 private list items or NIP-60 wallet events | A NIP-04 or NIP-44 decrypt whose counterparty is the active identity (`isSelfDecrypt`, `lib/features/requests/domain/self_decrypt.dart`) is never answered by a remembered allow or by a NIP-46 permission granted at connect, in Dart (`Nip55ApprovalPolicy`, `Nip46ApprovalPolicy`) and in the native mirror (`Nip55PermissionMirror.decide`), so the ContentProvider returns `null` and the client falls back to the intent. Its review offers no remember option and says what is being read, and approving or rejecting it saves no grant. A remembered reject still answers it. Encrypting to oneself is unchanged. Related to T1 and T17 | GHSA-3626-rh3h-mqfg | An approved self-decrypt answers that one request only; a client the user approves each time still reads what it is approved to read |
-| T31 | An old vault survives an uninstall on iOS, where the Keychain outlives the app, and a reinstall finds it | The app keeps an install marker in its own container, which an uninstall deletes. On iOS, a start that finds a vault but no marker wipes it before anything reads it, then makes the marker; a failed wipe makes no marker, so the next start tries again. Android is never checked (`vault_service_impl.dart`, `install_marker.dart`) | #51 | Whoever reinstalls Symudol on a found phone erases the vault, as with Wipe Vault (T26); nothing is read. A vault from an earlier install is recovered only from an exported key or a backup file |
 
 ## 5. Security Requirements
 
-The requirements derived from this model are the signer security requirements (SR-1 to SR-32) in
+The requirements derived from this model are the signer security requirements (SR-1 to SR-31) in
 the Diogel workspace. Each requirement names the threats it answers.
 
 ## 6. Findings In Current Code
 
-Open findings are conditions in `v1.0.0`, not hypotheticals. Closed findings were fixed before
-`v1.0.0` and are kept as history. Findings already owned by an open
+These are conditions in `master` at `5057dca`, not hypotheticals. Findings already owned by an open
 issue are listed in section 4 and not repeated here unless more detail is needed.
 
 ### Open
@@ -215,20 +207,9 @@ Accounts screen fetches no profile", "cancelling the confirmation fetches nothin
   and a Play upload lands as a draft a person must approve in the console. A leaked upload key is
   reset through Play without touching the app signing key. The app signing key itself stays offline
   and is never in CI.
-- **The iOS signing secrets live in GitHub (#52).** The App Store Connect API key, the signing
-  repository's GitHub App key and `MATCH_PASSWORD` are in the `ios-testflight` environment's
-  secrets, and the encrypted distribution certificate is in `diogel-io/symudol-ios-signing`.
-  Anyone who can change that workflow on `master`, or a repository admin (who can bypass the
-  environment's branch rule), could extract them. Mitigations: the workflow runs only by hand, and
-  only `master` can use the environment; the App token reaches only the signing repository, lasts
-  an hour, and can write only on a bootstrap run; the `.p8` file is deleted on every outcome; an
-  upload reaches nobody until a person adds testers or submits the build for review. Each secret
-  can be revoked or rotated (`documentation/releasing.md`, "iOS: TestFlight"), and none of them can
-  sign an Android update or change what Apple distributes without review.
 - **The Zapstore publisher key lives in GitHub secrets (#89).** It signs only the Zapstore catalog
-  events; it cannot sign Android updates. `zapstore.yaml` records its public half, and the publish
-  job checks the secret's npub against it before `zsp publish` runs (zsp 2 ignores the field), so a
-  wrongly configured secret fails the publish rather than publishing under the wrong identity.
+  events; it cannot sign Android updates. `zapstore.yaml` records its public half, so a wrongly
+  configured secret fails the publish rather than publishing under the wrong identity.
 
 ## 8. Verification Hooks
 
@@ -252,10 +233,6 @@ These are covered by automated tests today, and must stay covered:
 - No log line carries event content, plaintext or grant data, and only the log wrappers write logs
   (T11): `Nip55LoggingTest`, `MainActivityLoggingTest`, `test/app/diogel_log_test.dart`.
 - Backup and device transfer exclude every domain (T12): `BackupPolicyTest`.
-- iOS Keychain items are this-device-only and not synchronizable (T12): `test/app/secure_storage_options_test.dart`.
-- A vault left by an earlier install is wiped on iOS and never on Android (T31):
-  `test/features/vault/domain/vault_reinstall_test.dart`; on the iOS simulator,
-  `integration_test/ios_smoke_test.dart` (the reinstall step).
 - `FLAG_SECURE` is set app-wide on MainActivity's window, not per screen (T13): `MainActivityWindowTest`.
 - Clipboard copies are marked sensitive (T13): `SensitiveClipboardTest`,
   `test/app/sensitive_clipboard_test.dart`.
@@ -263,14 +240,6 @@ These are covered by automated tests today, and must stay covered:
   `test/features/vault/domain/vault_service_test.dart` ("the lockout is timed on the monotonic clock
   only", "an elapsed clock that went backwards restarts the lockout", "a reboot restarts the
   remaining lockout").
-- A decrypt whose counterparty is the account itself is never answered by a remembered or
-  connect-time allow, is never remembered, and a remembered reject still answers it (T30):
-  `test/features/requests/domain/self_decrypt_test.dart`, `Nip55PermissionParityTest` (the
-  `*/self/*` cases), `Nip55PermissionMirrorTest`, `test/features/nip55/application/nip55_controller_test.dart`,
-  `test/features/nip46/domain/nip46_approval_policy_test.dart`,
-  `test/features/nip46/application/nip46_controller_test.dart` and
-  `test/features/requests/presentation/approval_screen_test.dart` ("a decrypt of the account's own
-  data …"); `provider_self_decrypt` on a device.
 - A NIP-46 kind-specific grant is matched by kind, and a broad one never skips review (T17):
   `test/features/nip46/domain/nip46_approval_policy_test.dart` ("a kind grant allows only its own
   kind", "a broad allow grant never auto-approves").
@@ -310,8 +279,6 @@ These are covered by automated tests today, and must stay covered:
    approve) keeps the PIN guarantee; option B (auto-sign remembered permissions) stores the key
    where the extension can read it. The choice is diogel-io/workspace#41, then #60 and #63. This
    model must be extended before iOS ships.
-   On iOS the NIP-55 gateway and native sync are no-ops, so the private key is never passed to a
-   platform channel there (#48).
 2. **NIP-46 for Android 1.0.** Decided in #26 (PR #111): NIP-46 is hidden in release builds unless
    built with `SYMUDOL_ENABLE_NIP46` (`lib/features/nip46/application/nip46_feature.dart:10-11`).
    T17, T19 and T21 are closed (#28, #27, #30).
@@ -321,7 +288,7 @@ These are covered by automated tests today, and must stay covered:
 
 ## References
 
-- The signer security requirements (SR-1 to SR-32), in the Diogel workspace.
+- The signer security requirements (SR-1 to SR-31), in the Diogel workspace.
 - The 2026-10-04 Symudol gap analysis (findings H1 to H3 and M1 to M9), in the Diogel workspace.
 - The Symudol product brief, in the Diogel workspace.
 - Decision records in this folder: [nip55-native-crypto-decision.md](nip55-native-crypto-decision.md),

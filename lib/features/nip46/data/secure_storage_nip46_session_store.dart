@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:symudol/app/diogel_log.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:symudol/app/secure_storage_options.dart';
 import 'package:symudol/features/vault/data/pointycastle_vault_crypto_service.dart';
 import 'package:symudol/features/vault/domain/vault_crypto_service.dart';
 
@@ -36,7 +35,7 @@ class SecureStorageNip46SessionStore implements Nip46SessionStore {
   SecureStorageNip46SessionStore({
     FlutterSecureStorage? storage,
     VaultCryptoService crypto = const PointyCastleVaultCryptoService(),
-  }) : _storage = storage ?? symudolSecureStorage,
+  }) : _storage = storage ?? const FlutterSecureStorage(),
        _crypto = crypto;
 
   @override

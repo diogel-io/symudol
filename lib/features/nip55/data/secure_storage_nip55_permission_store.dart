@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:symudol/app/diogel_log.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:symudol/app/secure_storage_options.dart';
 
 import 'nip55_native_mirror_sync.dart';
 import '../domain/nip55_client_permission.dart';
@@ -19,7 +18,7 @@ class SecureStorageNip55PermissionStore implements Nip55PermissionStore {
   Completer<void>? _initCompleter;
 
   SecureStorageNip55PermissionStore({FlutterSecureStorage? storage, Nip55NativeMirrorSync? nativeSync})
-    : _storage = storage ?? symudolSecureStorage,
+    : _storage = storage ?? const FlutterSecureStorage(),
       _nativeSync = nativeSync;
 
   /// Force sync current grants to native mirror. Called on startup.

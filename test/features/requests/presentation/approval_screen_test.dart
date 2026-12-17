@@ -17,7 +17,6 @@ import 'package:symudol/features/requests/domain/request_trust_status.dart';
 import 'package:symudol/features/requests/domain/signing_action_type.dart';
 import 'package:symudol/features/requests/domain/signing_request.dart';
 import 'package:symudol/features/requests/domain/signing_request_status.dart';
-import 'package:symudol/features/requests/presentation/widgets/approval_context_section.dart';
 import 'package:symudol/features/requests/presentation/approval_screen.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
@@ -852,37 +851,6 @@ void main() {
         expect(nip55Gateway.rejectedToken, 'crypto-token');
       },
     );
-
-    testWidgets(
-      'a NIP-55 decrypt of the account\'s own data says so (GHSA-3626-rh3h-mqfg)',
-      (tester) async {
-        tester.view.physicalSize = const Size(1200, 1600);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() => tester.view.reset());
-
-        await vaultController.createVault('1234');
-        await vaultController.createIdentity(displayName: 'User');
-        final self = vaultController.state.activeIdentity!.publicKey;
-
-        await nip55Controller.handleRawIntent({
-          'requestToken': 'self-decrypt-token',
-          'type': 'nip44_decrypt',
-          'content': 'ciphertext',
-          'pubkey': self,
-          'currentUser': self,
-          'callingPackage': 'com.example.amethyst',
-          'callerAppLabel': 'Amethyst',
-        });
-
-        await tester.pumpWidget(createTestWidget());
-        await tester.pump();
-
-        expect(find.text(selfDecryptExplanation), findsOneWidget);
-        expect(find.text('YOUR ACCOUNT'), findsOneWidget);
-        expect(find.text('PEER PUBLIC KEY'), findsNothing);
-        expect(find.byType(TimeframeRow), findsNothing);
-      },
-    );
   });
 
   // A NIP-46 client's request on the shared Approval screen (#27).
@@ -1063,40 +1031,6 @@ void main() {
       expect(find.text('Encrypt'), findsOneWidget);
       expect(find.text('PEER PUBLIC KEY'), findsOneWidget);
       expect(find.text('secret text'), findsOneWidget);
-    });
-
-    testWidgets(
-      'a decrypt of the account\'s own data has no remember row (GHSA-3626-rh3h-mqfg)',
-      (tester) async {
-        final self = vaultController.state.activeIdentity!.publicKey;
-        final request = pending('self-1', Nip46Method.nip44Decrypt, [
-          self,
-          'ciphertext',
-        ]);
-        await pumpWithQueue(tester, [request]);
-
-        expect(find.text(selfDecryptExplanation), findsOneWidget);
-        expect(find.text('YOUR ACCOUNT'), findsOneWidget);
-        expect(find.byType(TimeframeRow), findsNothing);
-
-        await tester.tap(find.text('Decrypt'));
-        await tester.pump();
-
-        expect(nip46Controller.approved, [request.key]);
-        expect(nip46Controller.timeframes, [Nip55ApprovalTimeframe.justOnce]);
-      },
-    );
-
-    testWidgets('a decrypt from another peer can still be remembered', (
-      tester,
-    ) async {
-      await pumpWithQueue(tester, [
-        pending('dm-1', Nip46Method.nip44Decrypt, ['d' * 64, 'ciphertext']),
-      ]);
-
-      expect(find.text(selfDecryptExplanation), findsNothing);
-      expect(find.text('PEER PUBLIC KEY'), findsOneWidget);
-      expect(find.byType(TimeframeRow), findsOneWidget);
     });
 
     testWidgets('Approve and Reject answer the request by its key', (

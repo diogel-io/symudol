@@ -4,7 +4,6 @@ import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/requests/application/request_controller.dart';
 import 'package:symudol/features/requests/domain/nostr_event_payload_parser.dart';
 import 'package:symudol/features/requests/domain/signing_request.dart';
-import 'package:symudol/features/requests/domain/self_decrypt.dart';
 import 'package:symudol/features/requests/domain/signing_request_status.dart';
 import 'package:symudol/features/signing/domain/nostr_event_serialisation.dart';
 import 'package:symudol/features/identity/domain/vault_identity.dart';
@@ -1398,10 +1397,7 @@ class Nip55Controller extends StateNotifier<Nip55State> {
       Nip55Method.signMessage => const SignMessageScope(),
       // Decrypt scopes use wildcard (null) peer: if you trust an app to decrypt
       // one DM, you trust it to decrypt all DMs. Encrypt keeps the specific peer
-      // since you want to know who you're encrypting to. The exception is a
-      // decrypt with the account's own pubkey as the peer (isSelfDecrypt): it
-      // reads data the account encrypted to itself, so no grant answers it and
-      // none is saved for it.
+      // since you want to know who you're encrypting to.
       Nip55Method.nip04Encrypt => Nip04EncryptScope(peerPubkey),
       Nip55Method.nip04Decrypt => const Nip04DecryptScope(null),
       Nip55Method.nip44Encrypt => Nip44EncryptScope(peerPubkey),
@@ -1466,13 +1462,6 @@ class Nip55Controller extends StateNotifier<Nip55State> {
     if (!request.clientIdentity.canBeRemembered ||
         request.webReturnOptions.isBrowserFlow == true ||
         _permissionStore == null) {
-      return false;
-    }
-    if (isSelfDecrypt(
-      method: request.method.wireName,
-      peerPubkey: request.pubkey,
-      activePubkey: _vaultController.state.activeIdentity?.publicKey,
-    )) {
       return false;
     }
     final scope = _scopeFor(request);
