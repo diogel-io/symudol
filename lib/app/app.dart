@@ -9,6 +9,7 @@ import '../features/vault/presentation/setup_vault_screen.dart';
 import '../features/navigation/presentation/main_navigation_screen.dart';
 import '../features/nip55/application/nip55_controller.dart';
 import '../features/nip55/application/nip55_providers.dart';
+import '../features/nip46/application/nip46_background.dart';
 import '../features/nip46/application/nip46_feature.dart';
 import '../features/nip46/application/nip46_link_handler.dart';
 import '../features/nip46/application/nip46_providers.dart';
@@ -60,6 +61,19 @@ class DiogelAppState extends ConsumerState<DiogelApp>
   /// early can give the native key the rest of the usual delay (#43).
   DateTime? _pickDeferredAt;
   bool _inBackground = false;
+
+  /// Symudol reached `paused` since it last resumed. iOS freezes a paused
+  /// app's sockets, so resuming then replaces every relay connection (#54).
+  /// A return from `inactive` alone, such as from the Face ID sheet, does
+  /// not.
+  bool _pausedSinceResume = false;
+
+  /// The Android foreground service was started for this time in the
+  /// background, so the relay connections stayed alive (#29, #54).
+  bool _serviceKeptRelaysAlive = false;
+
+  /// Keeps an iOS background task while a NIP-46 response is in flight (#54).
+  Nip46PublishGrace? _nip46PublishGrace;
 
   @override
   void initState() {
@@ -375,6 +389,15 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     }
   }
 
+  Nip46PublishGrace _publishGrace() => _nip46PublishGrace ??= Nip46PublishGrace(
+    task: ref.read(nip46BackgroundTaskProvider),
+    isBusy: () =>
+        mounted &&
+        ref.exists(nip46ControllerProvider) &&
+        (ref.read(nip46ControllerProvider.notifier).hasResponseInFlight ||
+            ref.read(nip46RelayServiceProvider).hasUnacknowledgedPublishes),
+  );
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     diogelLog('App lifecycle state changed: $state');
@@ -390,6 +413,8 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       return;
     }
 
+    if (state == AppLifecycleState.paused) _pausedSinceResume = true;
+
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       // Leaving passes through hidden then paused, and coming back from
@@ -402,7 +427,13 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       // (#29). Only if NIP-46 has started.
       if (ref.exists(nip46ControllerProvider) &&
           ref.read(nip46ControllerProvider.notifier).wantsBackgroundService) {
+        _serviceKeptRelaysAlive = true;
         unawaited(ref.read(nip46BackgroundProvider).start());
+      }
+      // On iOS, a response being answered may still reach its relay before
+      // the app is frozen (#54).
+      if (ref.exists(nip46ControllerProvider)) {
+        unawaited(_publishGrace().finishInFlight());
       }
     } else if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive) {
@@ -422,10 +453,18 @@ class DiogelAppState extends ConsumerState<DiogelApp>
         ref.read(vaultControllerProvider.notifier).refreshBiometricUnlock(),
       );
       // Relays dropped while in the background reconnect now rather than
-      // after their back-off (#30). Only if NIP-46 has started at all.
-      if (state == AppLifecycleState.resumed &&
-          ref.exists(nip46RelayServiceProvider)) {
-        unawaited(ref.read(nip46RelayServiceProvider).reconnectAll());
+      // after their back-off (#30). Only if NIP-46 has started at all. After
+      // `paused` every connection is replaced, as iOS leaves frozen sockets
+      // looking open, unless Android's service kept them alive (#54).
+      if (state == AppLifecycleState.resumed) {
+        final force = _pausedSinceResume && !_serviceKeptRelaysAlive;
+        _pausedSinceResume = false;
+        _serviceKeptRelaysAlive = false;
+        if (ref.exists(nip46RelayServiceProvider)) {
+          unawaited(
+            ref.read(nip46RelayServiceProvider).reconnectAll(force: force),
+          );
+        }
       }
       // In the foreground the app keeps itself running (#29).
       if (ref.exists(nip46BackgroundProvider)) {

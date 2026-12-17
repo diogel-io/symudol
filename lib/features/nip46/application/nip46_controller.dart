@@ -138,6 +138,17 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   // Timer for pending connect approval timeout.
   Timer? _connectApprovalTimer;
 
+  // Requests being answered now: decrypting, signing or publishing (#54).
+  int _answering = 0;
+
+  /// Whether a request is being answered now, so leaving the foreground
+  /// should keep the app awake long enough to publish it (#54).
+  bool get hasResponseInFlight => _answering > 0;
+
+  /// Whether this platform can run NIP-46 in the background: Android's
+  /// foreground service (#29). iOS has none (#54).
+  final bool _backgroundSupported;
+
   Nip46Controller({
     required Nip46SessionStore sessionStore,
     required VaultService vaultService,
@@ -148,7 +159,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     Nip46Notifier notifier = const NoopNip46Notifier(),
     DateTime Function()? now,
     Duration requestTimeout = defaultRequestTimeout,
+    bool backgroundSupported = true,
   })  : _requestTimeout = requestTimeout,
+        _backgroundSupported = backgroundSupported,
         _sessionStore = sessionStore,
         _vaultService = vaultService,
         _vaultController = vaultController,
@@ -397,7 +410,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   Future<void> approveMethodRequest(
     String key, {
     ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
-  }) async {
+  }) => _whileAnswering(() => _approveMethodRequest(key, timeframe));
+
+  Future<void> _approveMethodRequest(
+    String key,
+    ApprovalTimeframe timeframe,
+  ) async {
     final pending = _takePendingMethodRequest(key);
     if (pending == null) return;
     final session = _sessionById(pending.sessionId);
@@ -431,7 +449,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   Future<void> rejectMethodRequest(
     String key, {
     ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
-  }) async {
+  }) => _whileAnswering(() => _rejectMethodRequest(key, timeframe));
+
+  Future<void> _rejectMethodRequest(
+    String key,
+    ApprovalTimeframe timeframe,
+  ) async {
     final pending = _takePendingMethodRequest(key);
     if (pending == null) return;
     final session = _sessionById(pending.sessionId);
@@ -623,6 +646,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
   /// Whether going to the background should start the service.
   bool get wantsBackgroundService =>
+      _backgroundSupported &&
       state.runInBackground &&
       state.sessions.any((s) => s.status == Nip46SessionStatus.active);
 
@@ -822,10 +846,20 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       );
       return;
     }
-    _handleEvent(event);
+    unawaited(_whileAnswering(() => _handleEvent(event)));
   }
 
-  void _handleEvent(Nip46InboundRelayEvent event) async {
+  /// Runs [answer], counting it in [hasResponseInFlight].
+  Future<T> _whileAnswering<T>(Future<T> Function() answer) async {
+    _answering++;
+    try {
+      return await answer();
+    } finally {
+      _answering--;
+    }
+  }
+
+  Future<void> _handleEvent(Nip46InboundRelayEvent event) async {
     // Find the session this event is addressed to.
     Nip46Session? session;
     for (final s in state.sessions) {
@@ -1574,7 +1608,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     required String requestId,
     required String result,
     bool? usesNip04,
-  }) async {
+  }) => _whileAnswering(() async {
     final response = Nip46Response.ok(requestId, result);
     final useNip04 = usesNip04 ?? session.usesNip04;
     final encrypted = await _crypto.encryptResponse(
@@ -1589,13 +1623,13 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       encryptedContent: encrypted,
     );
     await _relayService.publishEvent(session.id, signed.toJson());
-  }
+  });
 
   Future<void> _publishErrorResponse({
     required Nip46Session session,
     required String requestId,
     required String error,
-  }) async {
+  }) => _whileAnswering(() async {
     if (session.clientPubkey.isEmpty) return;
     final response = Nip46Response.error(requestId, error);
     try {
@@ -1614,7 +1648,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     } catch (e) {
       diogelLog('Nip46Controller: failed to publish error response', error: e);
     }
-  }
+  });
 
   /// Starts the session's relays, listening from just before its last use so
   /// requests sent while the app was closed arrive and older ones don't.

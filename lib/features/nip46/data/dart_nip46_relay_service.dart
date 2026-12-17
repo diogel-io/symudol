@@ -58,7 +58,15 @@ abstract interface class Nip46RelayService {
 
   /// Connects every relay that is not connected now, without waiting for its
   /// back-off. Called when the app returns to the foreground.
-  Future<void> reconnectAll();
+  ///
+  /// With [force], every connection is replaced, including ones that look
+  /// open: after iOS has frozen the app its sockets are dead but still set,
+  /// and would otherwise wait for an unanswered ping (#54).
+  Future<void> reconnectAll({bool force = false});
+
+  /// Whether a response published within the last minute still waits for a
+  /// relay's `OK`, so the app should stay awake to finish it (#54).
+  bool get hasUnacknowledgedPublishes;
 
   /// Inbound kind 24133 events addressed to a tracked signer pubkey.
   Stream<Nip46InboundRelayEvent> get inboundEvents;
@@ -84,6 +92,10 @@ class DartNip46RelayService implements Nip46RelayService {
 
   /// How long an unhealthy relay is skipped before it is tried again.
   static const Duration unhealthyCooldown = Duration(minutes: 2);
+
+  /// How long a published response without an `OK` is sent again on each
+  /// reconnect: as long as a client waits for a response (#54).
+  static const Duration ackWindow = Duration(seconds: 60);
 
   final Nip46RelaySocketConnector _connector;
   final DateTime Function() _now;
@@ -224,20 +236,34 @@ class DartNip46RelayService implements Nip46RelayService {
 
     for (final conn in state.relays.values) {
       if (!_isHealthy(conn)) continue;
-      if (eventId is String) conn.rememberSent(eventId, message);
+      if (eventId is String) conn.rememberSent(eventId, message, _now());
       _publishWithRetry(conn, message, sessionId);
     }
   }
 
   @override
-  Future<void> reconnectAll() async {
+  Future<void> reconnectAll({bool force = false}) async {
     for (final entry in _sessions.entries) {
       for (final conn in entry.value.relays.values) {
-        if (conn.socket != null || conn.connecting) continue;
+        if (conn.connecting) continue;
+        if (conn.socket != null) {
+          if (!force) continue;
+          _dropSocket(conn);
+        }
         conn.reconnectAttempts = 0;
         _connectRelay(entry.key, conn);
       }
     }
+  }
+
+  @override
+  bool get hasUnacknowledgedPublishes {
+    final now = _now();
+    return _sessions.values.any(
+      (state) => state.relays.values.any(
+        (conn) => conn.sentEvents.values.any((sent) => sent.isRecent(now)),
+      ),
+    );
   }
 
   // ── internals ────────────────────────────────────────────────────────────
@@ -294,6 +320,18 @@ class DartNip46RelayService implements Nip46RelayService {
 
     _subscribe(sessionId, conn);
     _scheduleSubscriptionRefresh(sessionId, conn);
+    _resendUnacknowledged(conn);
+  }
+
+  /// Sends again each recent response this relay never acknowledged: it may
+  /// have gone to a socket that was already dead (#54). A relay or client
+  /// ignores an event id it has seen.
+  void _resendUnacknowledged(_RelayConnection conn) {
+    final now = _now();
+    conn.sentEvents.removeWhere((_, sent) => !sent.isRecent(now));
+    for (final sent in conn.sentEvents.values) {
+      _send(conn, sent.message);
+    }
   }
 
   void _onDisconnected(
@@ -317,6 +355,24 @@ class DartNip46RelayService implements Nip46RelayService {
     conn.refreshTimer = null;
     if (_isCurrent(sessionId, conn)) {
       _scheduleReconnect(sessionId, conn);
+    }
+  }
+
+  /// Forgets [conn]'s socket without waiting for it: a socket frozen by iOS
+  /// may never finish closing. Its late close is ignored, as the listener is
+  /// cancelled first.
+  void _dropSocket(_RelayConnection conn) {
+    final socket = conn.socket;
+    unawaited(conn.messageSub?.cancel());
+    conn.messageSub = null;
+    conn.socket = null;
+    conn.connectedAt = null;
+    conn.subscriptionId = null;
+    conn.authEventId = null;
+    conn.refreshTimer?.cancel();
+    conn.refreshTimer = null;
+    if (socket != null) {
+      unawaited(socket.close().catchError((_) {}));
     }
   }
 
@@ -344,16 +400,17 @@ class DartNip46RelayService implements Nip46RelayService {
     }
 
     // The first subscription reaches back to the session's start, and each
-    // later one to just before the one it replaces: nothing sent in between
-    // is missed, and older requests are not replayed.
-    final lastSubscribedAt = conn.lastSubscribedAt;
-    final since = lastSubscribedAt != null
-        ? lastSubscribedAt.subtract(sinceSkew)
+    // later one to just before the last one the relay confirmed with EOSE:
+    // nothing sent in between is missed, and older requests are not
+    // replayed. A REQ written to a dead socket confirms nothing (#54).
+    final confirmedAt = conn.confirmedAt;
+    final since = confirmedAt != null
+        ? confirmedAt.subtract(sinceSkew)
         : state.since;
-    conn.lastSubscribedAt = _now();
 
     final subId = _randomSubId();
     conn.subscriptionId = subId;
+    conn.subscriptionRequestedAt = _now();
     _send(
       conn,
       jsonEncode([
@@ -401,6 +458,12 @@ class DartNip46RelayService implements Nip46RelayService {
       final eventJson = msg[2];
       if (eventJson is! Map) return;
       _handleEvent(conn, eventJson.cast<String, Object?>());
+    } else if (type == 'EOSE' && msg.length >= 2) {
+      // The relay has sent everything stored for this subscription, so the
+      // next one need only reach back to when this one was asked for.
+      if (msg[1] == conn.subscriptionId) {
+        conn.confirmedAt = conn.subscriptionRequestedAt;
+      }
     } else if (type == 'OK' && msg.length >= 3) {
       _handleOk(sessionId, conn, msg);
     } else if (type == 'AUTH' && msg.length >= 2 && msg[1] is String) {
@@ -474,11 +537,11 @@ class DartNip46RelayService implements Nip46RelayService {
     // The relay may have closed or held back the subscription until AUTH, so
     // subscribe again from the session's start, and resend anything it
     // refused for auth-required.
-    conn.lastSubscribedAt = null;
+    conn.confirmedAt = null;
     _subscribe(sessionId, conn);
     for (final eventId in conn.awaitingAuth) {
-      final message = conn.sentEvents[eventId];
-      if (message != null) _send(conn, message);
+      final sent = conn.sentEvents[eventId];
+      if (sent != null) _send(conn, sent.message);
     }
     conn.awaitingAuth.clear();
   }
@@ -648,24 +711,41 @@ class _RelayConnection {
   bool connecting = false;
   DateTime? connectedAt;
   String? subscriptionId;
-  DateTime? lastSubscribedAt;
+
+  /// When the current subscription's REQ was sent.
+  DateTime? subscriptionRequestedAt;
+
+  /// When the last subscription the relay confirmed with EOSE was sent: the
+  /// next one reaches back to just before it.
+  DateTime? confirmedAt;
   int consecutiveFailures = 0;
   int reconnectAttempts = 0;
   DateTime? unhealthyUntil;
   String? authEventId;
-  // Recently published events by id, so one refused for auth-required can be
-  // sent again after AUTH.
-  final Map<String, String> sentEvents = {};
+  // Recently published events by id, until the relay accepts or refuses
+  // them, so one refused for auth-required can be sent again after AUTH, and
+  // one never acknowledged after a reconnect (#54).
+  final Map<String, _SentEvent> sentEvents = {};
   final Set<String> awaitingAuth = {};
   Timer? refreshTimer;
   Timer? reconnectTimer;
 
   _RelayConnection(this.url);
 
-  void rememberSent(String eventId, String message) {
-    sentEvents[eventId] = message;
+  void rememberSent(String eventId, String message, DateTime sentAt) {
+    sentEvents[eventId] = _SentEvent(message, sentAt);
     if (sentEvents.length > _maxSentEvents) {
       sentEvents.remove(sentEvents.keys.first);
     }
   }
+}
+
+class _SentEvent {
+  final String message;
+  final DateTime sentAt;
+
+  const _SentEvent(this.message, this.sentAt);
+
+  bool isRecent(DateTime now) =>
+      now.difference(sentAt) < DartNip46RelayService.ackWindow;
 }

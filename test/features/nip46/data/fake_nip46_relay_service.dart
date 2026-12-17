@@ -72,10 +72,17 @@ class FakeNip46RelayService implements Nip46RelayService {
     }
   }
 
+  /// Each call's `force`, in order.
+  final List<bool> reconnectForces = [];
+
   @override
-  Future<void> reconnectAll() async {
+  Future<void> reconnectAll({bool force = false}) async {
     reconnectAllCalls++;
+    reconnectForces.add(force);
   }
+
+  @override
+  bool hasUnacknowledgedPublishes = false;
 
   @override
   Stream<Nip46InboundRelayEvent> get inboundEvents => _eventController.stream;

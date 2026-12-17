@@ -3,16 +3,20 @@ import 'dart:async';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_relay_service.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
+import 'package:symudol/features/nip46/data/method_channel_nip46_background_task.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
 import 'package:symudol/features/nip46/data/secure_storage_nip46_session_store.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_session_store.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import 'nip46_background.dart';
 import 'nip46_controller.dart';
+import 'nip46_feature.dart';
 import 'nip46_link_handler.dart';
 
 final nip46RelayServiceProvider = Provider<Nip46RelayService>((ref) {
@@ -35,6 +39,15 @@ final nip46BackgroundProvider = Provider<MethodChannelNip46Background>(
   (ref) => MethodChannelNip46Background(),
 );
 
+/// The iOS background task that lets a response in flight finish when
+/// Symudol leaves the foreground (#54). A no-op elsewhere: Android keeps
+/// running through its foreground service instead.
+final nip46BackgroundTaskProvider = Provider<Nip46BackgroundTask>(
+  (ref) => defaultTargetPlatform == TargetPlatform.iOS
+      ? const MethodChannelNip46BackgroundTask()
+      : const NoopNip46BackgroundTask(),
+);
+
 /// nostrconnect: links from other apps (#31). Never has a link where nothing
 /// answers its channel.
 final nip46LinksProvider = Provider<Nip46Links>(
@@ -51,6 +64,7 @@ final nip46ControllerProvider =
         relayService: ref.watch(nip46RelayServiceProvider),
         crypto: ref.watch(nip46CryptoProvider),
         notifier: background,
+        backgroundSupported: ref.watch(nip46BackgroundSupportedProvider),
       );
       // Stop on the service's notification turns the setting off: the user
       // no longer wants remote signing in the background.
