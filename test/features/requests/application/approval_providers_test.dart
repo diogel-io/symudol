@@ -47,6 +47,7 @@ class _FakeSource extends ApprovalSource {
   final calls = <String>[];
   ApprovalStatus idle = ApprovalStatus.none;
   Uint8List? icon;
+  Object? iconError;
 
   @override
   ApprovalContext? pending(Ref ref) => ref.watch(request);
@@ -83,7 +84,10 @@ class _FakeSource extends ApprovalSource {
   void clearIdleMessages(Ref ref) => calls.add('clear');
 
   @override
-  Future<Uint8List?> appIcon(Ref ref, String packageName) async => icon;
+  Future<Uint8List?> appIcon(Ref ref, String packageName) async {
+    if (iconError != null) throw iconError!;
+    return icon;
+  }
 }
 
 void main() {
@@ -188,6 +192,27 @@ void main() {
     expect(
       await container.read(requestingAppIconProvider('com.example').future),
       [1, 2, 3],
+    );
+  });
+
+  // The platform channel can throw; the card then shows its fallback icon.
+  test('a failed icon lookup does not hide another source\'s icon', () async {
+    first.iconError = Exception('no such package');
+    second.icon = Uint8List.fromList([4, 5]);
+
+    expect(
+      await container.read(requestingAppIconProvider('com.example').future),
+      [4, 5],
+    );
+  });
+
+  test('an icon lookup that fails everywhere gives no icon', () async {
+    first.iconError = Exception('no such package');
+    second.iconError = Exception('no such package');
+
+    expect(
+      await container.read(requestingAppIconProvider('com.example').future),
+      isNull,
     );
   });
 

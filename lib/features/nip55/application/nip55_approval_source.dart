@@ -78,9 +78,12 @@ class Nip55SigningApprovalSource extends ApprovalSource {
     );
   }
 
+  /// Clears both failures [status] can show: the NIP-55 one stayed after a
+  /// dismissal when it was the one shown.
   @override
   void dismissFailure(Ref ref, ApprovalContext approval) {
     ref.read(requestControllerProvider.notifier).clearFailure();
+    ref.read(nip55ControllerProvider.notifier).clearMessages();
   }
 
   @override

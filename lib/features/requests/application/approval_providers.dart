@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/app/approval_sources.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/application/approval_source.dart';
@@ -45,17 +46,25 @@ final requestingAppIconProvider = FutureProvider.family<Uint8List?, String>((
   ref,
   packageName,
 ) async {
-  // Every source watches before the first await.
+  // Every source watches before the first await. Each lookup catches its own
+  // error, so a failed one is never left unawaited and the card shows its
+  // fallback icon, as before (#49).
   final icons = [
     for (final source in ref.watch(approvalSourcesProvider))
-      source.appIcon(ref, packageName),
+      _iconOrNull(source.appIcon(ref, packageName), packageName),
   ];
-  for (final icon in icons) {
-    final bytes = await icon;
+  for (final bytes in await Future.wait(icons)) {
     if (bytes != null) return bytes;
   }
   return null;
 });
+
+Future<Uint8List?> _iconOrNull(Future<Uint8List?> icon, String packageName) {
+  return icon.catchError((Object error) {
+    diogelLog('App icon lookup failed for $packageName', error: error);
+    return null;
+  });
+}
 
 class ApprovalActions {
   ApprovalActions(this._ref);

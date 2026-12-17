@@ -62,6 +62,9 @@ void main() {
 
   /// Settings shows NIP-55 screens only where NIP-55 exists, by its feature
   /// flag, and reads nothing else of NIP-55's application layer (#49).
+  /// NIP-46 is not restricted here: the wipe dialog counts its sessions in
+  /// its store (`nip46_providers.dart`) so the controller never starts
+  /// relays (#32).
   test('features/settings reads only the NIP-55 feature flag', () {
     expect(
       _offendingImports(

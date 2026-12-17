@@ -190,7 +190,8 @@ class SettingsScreen extends ConsumerWidget {
                 );
               },
             ),
-          // Hidden in release builds for Android 1.0 (#26).
+          // Hidden in Android release builds unless built with
+          // SYMUDOL_ENABLE_NIP46 (#26); always shown on iOS (#49).
           if (ref.watch(nip46EnabledProvider))
             SettingsTile(
               icon: Icons.lan_outlined,
