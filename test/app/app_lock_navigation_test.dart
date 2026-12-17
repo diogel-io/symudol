@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:symudol/app/app.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
+import 'package:symudol/features/nip46/application/nip46_background.dart';
 import 'package:symudol/features/nip46/application/nip46_feature.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
@@ -98,6 +99,21 @@ class _FakeBackground extends MethodChannelNip46Background {
   Future<void> stop() async => stops++;
 }
 
+/// Records the iOS background task's calls (#54).
+class _FakeBackgroundTask implements Nip46BackgroundTask {
+  int begins = 0;
+  int ends = 0;
+
+  @override
+  Future<bool> begin() async {
+    begins++;
+    return true;
+  }
+
+  @override
+  Future<void> end() async => ends++;
+}
+
 /// A connected client, stored before this run (#29).
 final _storedSession = Nip46Session(
   id: 'stored-1',
@@ -125,6 +141,7 @@ void main() {
     List<Nip46Session> sessions = const [],
     bool nip46Enabled = true,
     MethodChannelNip46Background? background,
+    Nip46BackgroundTask? backgroundTask,
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -146,6 +163,8 @@ void main() {
           nip46EnabledProvider.overrideWithValue(nip46Enabled),
           if (background != null)
             nip46BackgroundProvider.overrideWithValue(background),
+          if (backgroundTask != null)
+            nip46BackgroundTaskProvider.overrideWithValue(backgroundTask),
           nip55PermissionStoreProvider.overrideWithValue(
             FakeNip55PermissionStore(),
           ),
@@ -698,6 +717,140 @@ void main() {
       await comeBack(tester);
       expect(background.stops, greaterThanOrEqualTo(1));
       expect(find.text('Unlock Vault'), findsNothing);
+    });
+  });
+
+  // iOS freezes a backgrounded app's sockets: coming back replaces them, and a
+  // response in flight gets a short background task (diogel-io/symudol#54).
+  group('NIP-46 on return to the foreground (#54)', () {
+    Future<void> goToBackground(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+    }
+
+    Future<void> comeBack(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    FakeNip46RelayService relayOf(ProviderContainer container) =>
+        container.read(nip46RelayServiceProvider) as FakeNip46RelayService;
+
+    testWidgets('resuming after paused replaces every connection', (
+      tester,
+    ) async {
+      final container = await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+      );
+
+      await goToBackground(tester);
+      await comeBack(tester);
+
+      expect(relayOf(container).reconnectForces, [true]);
+    });
+
+    testWidgets('returning from inactive alone does not', (tester) async {
+      final container = await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+      );
+
+      // As when the Face ID sheet or Control Centre covers the app.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(relayOf(container).reconnectForces, [false]);
+    });
+
+    testWidgets('connections the Android service kept alive are trusted', (
+      tester,
+    ) async {
+      final container = await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+        background: _FakeBackground(),
+      );
+      await container
+          .read(nip46ControllerProvider.notifier)
+          .setRunInBackground(true);
+
+      await goToBackground(tester);
+      await comeBack(tester);
+      expect(relayOf(container).reconnectForces, [false]);
+
+      // The next time, without the service, they are replaced again.
+      await container
+          .read(nip46ControllerProvider.notifier)
+          .setRunInBackground(false);
+      await goToBackground(tester);
+      await comeBack(tester);
+      expect(relayOf(container).reconnectForces, [false, true]);
+    });
+
+    testWidgets('no background task without a response in flight', (
+      tester,
+    ) async {
+      final task = _FakeBackgroundTask();
+      await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+        backgroundTask: task,
+      );
+
+      await goToBackground(tester);
+
+      expect(task.begins, 0);
+      await comeBack(tester);
+    });
+
+    testWidgets('a response in flight keeps a task until it is acknowledged', (
+      tester,
+    ) async {
+      final task = _FakeBackgroundTask();
+      final container = await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+        backgroundTask: task,
+      );
+      final relay = relayOf(container)..hasUnacknowledgedPublishes = true;
+
+      await goToBackground(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(task.begins, 1);
+      expect(task.ends, 0);
+
+      relay.hasUnacknowledgedPublishes = false;
+      await tester.pump(const Duration(seconds: 1));
+      expect(task.ends, 1);
+      await comeBack(tester);
+    });
+
+    testWidgets('the task ends after ten seconds even without an OK', (
+      tester,
+    ) async {
+      final task = _FakeBackgroundTask();
+      final container = await pumpUnlockedApp(
+        tester,
+        sessions: [_storedSession],
+        backgroundTask: task,
+      );
+      relayOf(container).hasUnacknowledgedPublishes = true;
+
+      await goToBackground(tester);
+      await tester.pump(const Duration(seconds: 9));
+      expect(task.ends, 0);
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(task.begins, 1);
+      expect(task.ends, 1);
+      relayOf(container).hasUnacknowledgedPublishes = false;
+      await comeBack(tester);
     });
   });
 }

@@ -118,10 +118,11 @@ void main() {
       });
     });
 
-    test('a reconnect subscribes from just before the last subscription',
+    test('a reconnect subscribes from just before the last confirmed one',
         () async {
       final first = await start(since: DateTime.utc(2026, 10, 24, 11));
       final subscribedAt = now;
+      await first.relay(['EOSE', first.sentOfType('REQ').single[1]]);
 
       now = now.add(const Duration(hours: 1));
       await first.drop();
@@ -134,6 +135,47 @@ void main() {
         subscribedAt.subtract(DartNip46RelayService.sinceSkew)
                 .millisecondsSinceEpoch ~/
             1000,
+      );
+    });
+
+    test('a subscription the relay never confirmed does not move the cursor',
+        () async {
+      final sessionStart = DateTime.utc(2026, 10, 24, 11);
+      final first = await start(since: sessionStart);
+      final confirmedAt = now;
+      await first.relay(['EOSE', first.sentOfType('REQ').single[1]]);
+
+      // The refresh is written to a socket iOS has frozen: no EOSE comes.
+      now = now.add(const Duration(minutes: 20));
+      await service.reconnectAll(force: true);
+      await pump();
+      now = now.add(const Duration(minutes: 20));
+      await service.reconnectAll(force: true);
+      await pump();
+
+      final req = sockets.last.sentOfType('REQ').single;
+      expect(
+        (req[2] as Map)['since'],
+        confirmedAt.subtract(DartNip46RelayService.sinceSkew)
+                .millisecondsSinceEpoch ~/
+            1000,
+      );
+    });
+
+    test('an EOSE for an older subscription is ignored', () async {
+      final sessionStart = DateTime.utc(2026, 10, 24, 11);
+      final first = await start(since: sessionStart);
+      final oldSub = first.sentOfType('REQ').single[1];
+      await first.relay(['EOSE', 'not-$oldSub']);
+
+      now = now.add(const Duration(hours: 1));
+      await first.drop();
+      await pump();
+
+      final req = sockets.last.sentOfType('REQ').single;
+      expect(
+        (req[2] as Map)['since'],
+        sessionStart.millisecondsSinceEpoch ~/ 1000,
       );
     });
 
@@ -299,6 +341,30 @@ void main() {
       expect(sockets, hasLength(1));
     });
 
+    test('a forced reconnect replaces a connection that looks open', () async {
+      final first = await start();
+
+      await service.reconnectAll(force: true);
+      await pump();
+
+      expect(first.closed, isTrue);
+      expect(sockets, hasLength(2));
+      expect(sockets.last.sentOfType('REQ'), hasLength(1));
+      expect(service.reconnectAttemptsFor(sessionId, relayUrl), 0);
+    });
+
+    test('the replaced socket closing late starts no reconnect', () async {
+      final first = await start();
+      await service.reconnectAll(force: true);
+      await pump();
+
+      await first.drop();
+      await pump();
+
+      expect(sockets, hasLength(2));
+      expect(service.reconnectAttemptsFor(sessionId, relayUrl), 0);
+    });
+
     test('stopping a session closes its sockets and stops reconnecting',
         () async {
       final socket = await start();
@@ -308,6 +374,49 @@ void main() {
 
       expect(socket.closed, isTrue);
       expect(sockets, hasLength(1));
+    });
+  });
+
+  group('unacknowledged responses', () {
+    test('a response with no OK is sent again after a reconnect', () async {
+      await start();
+      await service.publishEvent(sessionId, {'id': 'response-1'});
+      await pump();
+      expect(service.hasUnacknowledgedPublishes, isTrue);
+
+      now = now.add(const Duration(seconds: 30));
+      await service.reconnectAll(force: true);
+      await pump();
+
+      expect(sockets.last.sentOfType('EVENT').single[1], {'id': 'response-1'});
+    });
+
+    test('an accepted or refused response is not sent again', () async {
+      final socket = await start();
+      await service.publishEvent(sessionId, {'id': 'accepted'});
+      await service.publishEvent(sessionId, {'id': 'refused'});
+      await pump();
+      await socket.relay(['OK', 'accepted', true, '']);
+      await socket.relay(['OK', 'refused', false, 'blocked: no']);
+      expect(service.hasUnacknowledgedPublishes, isFalse);
+
+      await service.reconnectAll(force: true);
+      await pump();
+
+      expect(sockets.last.sentOfType('EVENT'), isEmpty);
+    });
+
+    test('a response older than the ack window is not sent again', () async {
+      await start();
+      await service.publishEvent(sessionId, {'id': 'old'});
+      await pump();
+
+      now = now.add(DartNip46RelayService.ackWindow);
+      expect(service.hasUnacknowledgedPublishes, isFalse);
+      await service.reconnectAll(force: true);
+      await pump();
+
+      expect(sockets.last.sentOfType('EVENT'), isEmpty);
     });
   });
 }

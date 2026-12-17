@@ -24,8 +24,10 @@ Against the NIP-46 text in the Diogel workspace's NIPs reference (`46.md`):
 | `switch_relays` | Replies `null`: Symudol has no relay preference of its own yet, so the session's relays stand. |
 | NIP-42 relay AUTH | Answered with a kind 22242 event signed by the session key, never the user's key. The subscription is renewed, and an event refused with `auth-required:` is sent again. |
 | `auth_url` challenges | Not sent. They are for signers that authenticate the user elsewhere; Symudol asks in the app. |
-| Subscriptions | The first subscription asks for kind 24133 events since five minutes before the session was last used (or connected, or created). Each refresh and reconnect closes the old subscription and asks since five minutes before it. After AUTH, the subscription starts again from the first cursor. |
-| Lost connections | Reconnect with back-off from 2 s to 60 s, a 10 s connect timeout and 30 s pings, and at once when the app returns to the foreground. The back-off resets only after a connection stays up for 30 s. |
+| Subscriptions | The first subscription asks for kind 24133 events since five minutes before the session was last used (or connected, or created). Each refresh and reconnect closes the old subscription and asks since five minutes before the last subscription the relay confirmed with `EOSE`. A subscription sent to a dead socket confirms nothing, so it does not move the cursor. After AUTH, the subscription starts again from the first cursor. |
+| Lost connections | Reconnect with back-off from 2 s to 60 s, a 10 s connect timeout and 30 s pings, and at once when the app returns to the foreground. A return from the background replaces every connection, including ones that look open, unless Android's background service kept them alive. The back-off resets only after a connection stays up for 30 s. |
+| Unacknowledged responses | A response that no relay acknowledged with `OK` is sent again on each reconnect for 60 s, the time a client waits. A relay or client ignores an event id it has already seen. |
+| Leaving the foreground on iOS | iOS freezes Symudol, and its sockets, seconds after it leaves the foreground. A response still being answered then gets a background task of up to 10 s to reach its relay. Nothing else runs in the background on iOS. |
 | Failing relays | Skipped for two minutes after ten refusals in a row, then tried again. |
 
 Requests that need review still time out until the review screen lands (#27), so this run covers
@@ -63,6 +65,12 @@ Run each check with each client, and record pass, fail or not supported.
    timeout); a failed attempt adds another back-off.
 5. **Reconnect on resume.** Put Symudol in the background for a few minutes, bring it back, and
    make a request from the client. It is answered.
+
+   On an iPhone, also check two variants. First, background Symudol for one to two minutes, send
+   a request from the client meanwhile, then bring Symudol back: the request is answered, or shown
+   for review, without pairing again. Whether it arrives depends on the relay keeping kind 24133
+   events for that long, so record the relay. Second, approve a request and background Symudol at
+   once: the client still receives the response.
 6. **`switch_relays`.** If the client sends it after connecting, the session keeps working on the
    same relays.
 7. **Relay AUTH.** Pair using a relay that requires NIP-42 AUTH for kind 24133. Pairing and
@@ -95,6 +103,7 @@ Not yet run for the #30 changes.
 | 3. Reconnect after a client restart | | |
 | 4. Reconnect after a network drop | | |
 | 5. Reconnect on resume | | |
+| 5. Reconnect on resume, iPhone (relay) | | |
 | 6. `switch_relays` | | |
 | 7. Relay AUTH | | |
 | 8. Logout | | |

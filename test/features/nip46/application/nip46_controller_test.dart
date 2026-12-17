@@ -72,6 +72,7 @@ void main() {
   Future<void> useRequestTimeout(
     Duration timeout, {
     DateTime Function()? now,
+    bool backgroundSupported = true,
   }) async {
     controller.dispose();
     relayService = FakeNip46RelayService();
@@ -84,6 +85,7 @@ void main() {
       requestTimeout: timeout,
       notifier: notifier,
       now: now,
+      backgroundSupported: backgroundSupported,
     );
     await Future<void>.delayed(Duration.zero);
   }
@@ -1271,6 +1273,24 @@ void main() {
         expect(stored.grants, hasLength(2));
       });
 
+      test('a request is in flight until its response is published', () async {
+        await unlock();
+        final session = await activeBunkerSession(perms: 'sign_event:1');
+        expect(controller.hasResponseInFlight, isFalse);
+
+        relayService.holdPublishes = Completer<void>();
+        await sendKind(session, 'note', 1);
+        await relayService.publishHeld.future.timeout(
+          const Duration(seconds: 5),
+        );
+        expect(controller.hasResponseInFlight, isTrue);
+
+        relayService.holdPublishes!.complete();
+        relayService.holdPublishes = null;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(controller.hasResponseInFlight, isFalse);
+      });
+
       test('a save in flight cannot bring a revoked session back', () async {
         await unlock();
         final session = await activeBunkerSession(perms: 'sign_event:1');
@@ -1647,6 +1667,19 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
 
         expect(controller.state.runInBackground, isFalse);
+        expect(controller.wantsBackgroundService, isFalse);
+      });
+
+      test('without a background service, as on iOS, it is never wanted',
+          () async {
+        await useRequestTimeout(
+          Nip46Controller.defaultRequestTimeout,
+          backgroundSupported: false,
+        );
+        await lockedSession();
+        await controller.setRunInBackground(true);
+
+        expect(controller.state.runInBackground, isTrue);
         expect(controller.wantsBackgroundService, isFalse);
       });
     });
