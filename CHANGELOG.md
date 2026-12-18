@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.1.0](https://github.com/diogel-io/symudol/compare/v1.0.1...v1.1.0) (2026-12-18)
+
+
+### Features
+
+* **ios:** add the iOS runner project and an unsigned CI build ([e431dc7](https://github.com/diogel-io/symudol/commit/e431dc749b6dd1d7b72c8c628935db4e9cfd3665))
+* **ios:** add the iOS runner project and an unsigned CI build ([acff9c9](https://github.com/diogel-io/symudol/commit/acff9c9f5bf9f904b995c73ea5aa084dbbe1b191)), closes [#46](https://github.com/diogel-io/symudol/issues/46)
+* **nip46:** open pairing links on iOS ([902e608](https://github.com/diogel-io/symudol/commit/902e6082d86d38744b710c4151def01e5028e4ed))
+* **nip46:** open pairing links on iOS ([a985af2](https://github.com/diogel-io/symudol/commit/a985af210a182b7ecb17fc7e17e42d60fd00b145))
+* **nip46:** recover remote signing when iOS returns Symudol to the foreground ([f847009](https://github.com/diogel-io/symudol/commit/f847009bd7200a48a211543a306aaf5e609d3f5e))
+* **nip46:** recover remote signing when iOS returns Symudol to the foreground ([0ea4a82](https://github.com/diogel-io/symudol/commit/0ea4a8297b8e0bdd82d1c256a8b4f5b1139987d6))
+* **requests:** make the approval UI protocol-neutral and enable NIP-46 on iOS ([0df5cb5](https://github.com/diogel-io/symudol/commit/0df5cb5a26ee4eff3982729808c5bfc4b1018cec))
+* **requests:** make the approval UI protocol-neutral, and NIP-46 iOS's signer ([893227e](https://github.com/diogel-io/symudol/commit/893227e75a5f613ae4c327480cc7332ac7123bb5))
+
+
+### Bug Fixes
+
+* **accounts:** keep the Accounts screen within a phone-width screen ([86b85e0](https://github.com/diogel-io/symudol/commit/86b85e0290d28eb86db6d4b48a2ff4da4230ab70))
+* **approvals:** ask each time for a decrypt of the account's own data ([6920c56](https://github.com/diogel-io/symudol/commit/6920c56d4a32117c7aa450b6d05d6401cee3ef83))
+* **approvals:** ask each time for a decrypt of the account's own data ([9ef9fac](https://github.com/diogel-io/symudol/commit/9ef9fac5635403bf55475155479ae35ba6a8666a))
+* **ci:** publish to Zapstore with --quiet, and allow a manual publish of an existing tag ([eb20e15](https://github.com/diogel-io/symudol/commit/eb20e159b1869f8e9dd3bf3bc79f3317a77663af))
+* **ci:** run zsp publish with --quiet, which zsp 2 accepts ([70ba708](https://github.com/diogel-io/symudol/commit/70ba708a8e786c57e3545853b0657d0ce0a4c5ff))
+* **deps:** upgrade flutter_secure_storage to 11.2.0 so the iOS build compiles ([11d5241](https://github.com/diogel-io/symudol/commit/11d524122d924040374e600fc5852745b9570a76))
+* **deps:** upgrade flutter_secure_storage to 11.2.0 so the iOS build compiles ([5ae98d6](https://github.com/diogel-io/symudol/commit/5ae98d698127ef2a96e87bb696bc24f21f9e2d35)), closes [#46](https://github.com/diogel-io/symudol/issues/46)
+* **ios:** use the Swift name of the scene connect callback ([ad682d2](https://github.com/diogel-io/symudol/commit/ad682d2a1eb8489941a7b122add49d5b24e8dde7))
+* **nip46:** match the iOS and Dart rules for Universal Links ([fdd6dba](https://github.com/diogel-io/symudol/commit/fdd6dbaf31677591490eb132178f1ccb27dec703))
+* **nip55:** make the NIP-55 gateway and native sync no-ops off Android ([9939671](https://github.com/diogel-io/symudol/commit/993967116594bfb47598b55b26a2e7b0078ba99d))
+* **nip55:** make the NIP-55 gateway and native sync no-ops off Android ([c4fc361](https://github.com/diogel-io/symudol/commit/c4fc3619fcbd67a66ca20bd2d8b510485e67836b))
+* **requests:** keep a failed icon lookup handled, and clear both NIP-55 signing failures ([1ba6bcb](https://github.com/diogel-io/symudol/commit/1ba6bcbc931df985a4871419b5ad6698fabca9b4))
+* **requests:** watch every icon source before awaiting, and check ownership ([a9049c2](https://github.com/diogel-io/symudol/commit/a9049c2210819ec245749c92f02d7a89e98aa1ee))
+* **vault:** keep iOS Keychain items on this device and wipe a reinstall's old vault ([72321bd](https://github.com/diogel-io/symudol/commit/72321bd125827f67d00ed54e70093dd178a6285c))
+* **vault:** keep iOS Keychain items on this device and wipe a reinstall's old vault ([ce600f4](https://github.com/diogel-io/symudol/commit/ce600f43db05983b244d13fdbbac6e9cac6190f0))
+
 ## [1.0.1](https://github.com/diogel-io/symudol/compare/v1.0.0...v1.0.1) (2026-11-09)
 
 
