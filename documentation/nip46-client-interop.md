@@ -16,7 +16,7 @@ Against the NIP-46 text in the Diogel workspace's NIPs reference (`46.md`):
 
 | Behaviour | Symudol |
 |---|---|
-| Pairing (#31) | Shows the `bunker://` token as a QR code and as text. Scans a client's `nostrconnect://` QR code with the camera, or takes a pasted URI. On Android, opens from a tapped `nostrconnect:` link; a link that arrives while the vault is locked waits in memory for the unlock. Every route ends at the same approval. A `nostrconnect://` URI's relays must be `wss://` (`ws://` too in debug and profile builds), at most 8, and are opened only once the user approves, so a rejected or ignored link never reaches the network. A URI from a client whose session has answered a request is refused; a new connection from a client whose session was never used replaces that session, since its connect response may not have arrived, but only once the user approves it: a reject or timeout keeps the old session and its grants. |
+| Pairing (#31) | Shows the `bunker://` token as a QR code and as text. Scans a client's `nostrconnect://` QR code with the camera, or takes a pasted URI. Opens from a tapped `nostrconnect:` link on Android and iOS, and on iOS from the Universal Link `https://diogel.io/connect/<client-pubkey>#<params>` (#55); a link that arrives while the vault is locked waits in memory for the unlock. Every route ends at the same approval. A `nostrconnect://` URI's relays must be `wss://` (`ws://` too in debug and profile builds), at most 8, and are opened only once the user approves, so a rejected or ignored link never reaches the network. A URI from a client whose session has answered a request is refused; a new connection from a client whose session was never used replaces that session, since its connect response may not have arrived, but only once the user approves it: a reject or timeout keeps the old session and its grants. |
 | `bunker://` connect | Checks the token's secret, asks the user, and replies `ack` to the client's request id. A secret is used once. |
 | `nostrconnect://` connect | Asks the user, then sends a connect response whose `result` is the URI's `secret`, with a fresh request id. |
 | `connect` from an approved client | Replies `ack` without asking again and keeps the session's grants. |
@@ -25,6 +25,7 @@ Against the NIP-46 text in the Diogel workspace's NIPs reference (`46.md`):
 | NIP-42 relay AUTH | Answered with a kind 22242 event signed by the session key, never the user's key. The subscription is renewed, and an event refused with `auth-required:` is sent again. |
 | `auth_url` challenges | Not sent. They are for signers that authenticate the user elsewhere; Symudol asks in the app. |
 | Subscriptions | The first subscription asks for kind 24133 events since five minutes before the session was last used (or connected, or created). Each refresh and reconnect closes the old subscription and asks since five minutes before the last subscription the relay confirmed with `EOSE`. A subscription sent to a dead socket confirms nothing, so it does not move the cursor. After AUTH, the subscription starts again from the first cursor. |
+| Universal Link (#55) | `https://diogel.io/connect/<client-pubkey>#relay=...&secret=...&name=...` opens Symudol on iOS. The parameters are a `nostrconnect://` URI's query, moved into the fragment, so `diogel.io` never receives the client's secret. Symudol rewrites the link to `nostrconnect://<client-pubkey>?<params>` and handles it as one. A link with a query string, another host or path, or no fragment is refused. Clients that want Symudol, rather than any signer, to open can use this form. |
 | Lost connections | Reconnect with back-off from 2 s to 60 s, a 10 s connect timeout and 30 s pings, and at once when the app returns to the foreground. A return from the background replaces every connection, including ones that look open, unless Android's background service kept them alive. The back-off resets only after a connection stays up for 30 s. |
 | Unacknowledged responses | A response that no relay acknowledged with `OK` is sent again on each reconnect for 60 s, the time a client waits. A relay or client ignores an event id it has already seen. |
 | Leaving the foreground on iOS | iOS freezes Symudol, and its sockets, seconds after it leaves the foreground. A response still being answered then gets a background task of up to 10 s to reach its relay. Nothing else runs in the background on iOS. |
@@ -88,7 +89,12 @@ Run each check with each client, and record pass, fail or not supported.
     Approve. The client shows the throwaway account.
 11. **Tap a link.** On the phone, open the client in a mobile browser and use its `nostrconnect:`
     link or button. Symudol opens on the approval. Repeat with Symudol locked: it asks for the PIN
-    first, then shows the approval.
+    first, then shows the approval. On an iPhone, try it with Symudol closed and with it running.
+12. **Tap a Universal Link (iPhone).** Once `diogel.io` serves its association file
+    (diogel-io/website#15), tap `https://diogel.io/connect/<client-pubkey>#<params>` in a note or
+    message, built from a client's `nostrconnect://` URI. Symudol opens on the approval, and the
+    client accepts the connection. A malformed link, such as one with a query string, shows "This
+    nostrconnect:// link isn't valid." and opens nothing.
 
 ## Latest Run
 
@@ -110,3 +116,4 @@ Not yet run for the #30 changes.
 | 9. Scan a client's code | | |
 | 10. Client scans Symudol's code | | |
 | 11. Tap a link | | |
+| 12. Tap a Universal Link (iPhone) | | |

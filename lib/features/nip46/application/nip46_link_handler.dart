@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:symudol/app/diogel_log.dart';
 
+import '../data/nip46_token_codec.dart';
 import '../domain/nip46_connection_token.dart';
 
-/// `nostrconnect:` links other apps open Symudol with (diogel-io/symudol#31).
+/// `nostrconnect:` links other apps open Symudol with (diogel-io/symudol#31),
+/// and on iOS the `https://diogel.io/connect/` Universal Link (#55).
 abstract interface class Nip46Links {
   /// The link waiting to be handled, or null. Each is returned once.
   Future<String?> takeLink();
@@ -97,7 +99,8 @@ class Nip46LinkHandler {
     final wipes = _wipes;
     String? message;
     try {
-      await _importLink(link);
+      // A Universal Link becomes the nostrconnect:// URI it carries (#55).
+      await _importLink(Nip46TokenCodec.linkToNostrconnect(link));
     } on Nip46AlreadyConnectedException {
       message = 'This client is already connected.';
     } on Nip46TokenParseException {

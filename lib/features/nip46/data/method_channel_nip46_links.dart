@@ -5,8 +5,9 @@ import 'package:symudol/app/diogel_log.dart';
 
 import '../application/nip46_link_handler.dart';
 
-/// `nostrconnect:` links over the `io.diogel.symudol/nip46_links` channel
-/// (`Nip46Links.kt`, #31).
+/// Pairing links over the `io.diogel.symudol/nip46_links` channel, answered
+/// by `Nip46Links.kt` on Android (#31) and `Nip46LinkReceiver` in
+/// `AppDelegate.swift` on iOS (#55).
 ///
 /// Where nothing answers the channel, as in tests, there is never a link.
 class MethodChannelNip46Links implements Nip46Links {
@@ -42,7 +43,7 @@ class MethodChannelNip46Links implements Nip46Links {
         'enabled': enabled,
       });
     } on MissingPluginException {
-      // No Android side, as in tests.
+      // Nothing answers, as in tests.
     } on PlatformException catch (e) {
       diogelLog('NIP-46 links: setLinksEnabled failed', error: e);
     }
