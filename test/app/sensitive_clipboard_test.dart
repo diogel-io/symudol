@@ -55,6 +55,38 @@ void main() {
     });
   });
 
+  test('on iOS a timed copy goes to the native side, which expires it '
+      '(#58)', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final calls = <MethodCall>[];
+    final platformCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(sensitiveClipboardChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      platformCalls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await copySensitiveText(
+      'nsec1abc',
+      label: 'Nostr private key',
+      clearAfter: const Duration(seconds: 60),
+    );
+
+    expect(calls.single.arguments, {
+      'label': 'Nostr private key',
+      'text': 'nsec1abc',
+      'clearAfterMs': 60000,
+    });
+    // Nothing reads the clipboard back, so iOS shows no paste prompt.
+    expect(platformCalls, isEmpty);
+  });
+
   group('off Android (#24)', () {
     late String? clipboard;
 

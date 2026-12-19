@@ -15,6 +15,10 @@ import UIKit
   /// Face ID or Touch ID unlock (#58).
   private let biometricVault = BiometricKeychainVault()
 
+  /// Covers Symudol in the app switcher (#58). Held here because Flutter
+  /// keeps scene delegates weakly.
+  private let privacyCover = PrivacyCover()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -33,6 +37,12 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BiometricVault") {
       biometricVault.attach(to: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PrivacyCover") {
+      registrar.addSceneDelegate(privacyCover)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SensitiveClipboard") {
+      SensitiveClipboard.attach(to: registrar)
     }
   }
 
@@ -499,6 +509,105 @@ final class BiometricKeychainVault {
       if let alias = attributes[kSecAttrAccount as String] as? String, alias != keep {
         deleteItem(alias)
       }
+    }
+  }
+}
+
+/// Covers Symudol with an opaque view when it leaves the foreground, so the
+/// app switcher's snapshot shows no keys, pairing links or requests (#58).
+/// Android does this with `FLAG_SECURE`.
+///
+/// The cover is native, added as the scene resigns active, so it is in place
+/// before iOS takes the snapshot without waiting for a Flutter frame. iOS has
+/// no way for an app to block screenshots or screen recording, so this
+/// covers the app switcher only (threat model T13).
+final class PrivacyCover: NSObject, FlutterSceneLifeCycleDelegate {
+  private var cover: UIView?
+
+  @objc(sceneWillResignActive:)
+  func sceneWillResignActive(_ scene: UIScene) {
+    show(in: scene)
+  }
+
+  @objc(sceneDidEnterBackground:)
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    show(in: scene)
+  }
+
+  @objc(sceneDidBecomeActive:)
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    cover?.removeFromSuperview()
+    cover = nil
+  }
+
+  private func show(in scene: UIScene) {
+    guard cover == nil,
+      let windowScene = scene as? UIWindowScene,
+      let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first
+    else {
+      return
+    }
+    let view = UIView(frame: window.bounds)
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    // The app's surface background, 0x0F1115.
+    view.backgroundColor = UIColor(red: 15 / 255, green: 17 / 255, blue: 21 / 255, alpha: 1)
+    if let icon = Self.appIcon() {
+      let image = UIImageView(image: icon)
+      image.frame = CGRect(x: 0, y: 0, width: 96, height: 96)
+      image.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+      image.autoresizingMask = [
+        .flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin,
+      ]
+      image.layer.cornerRadius = 22
+      image.clipsToBounds = true
+      view.addSubview(image)
+    }
+    window.addSubview(view)
+    cover = view
+  }
+
+  /// The home-screen icon, as built into the app.
+  private static func appIcon() -> UIImage? {
+    guard let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
+      let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+      let files = primary["CFBundleIconFiles"] as? [String],
+      let name = files.last
+    else {
+      return nil
+    }
+    return UIImage(named: name)
+  }
+}
+
+/// Sensitive copies on iOS (#58). It answers `io.diogel.symudol/clipboard`
+/// as Android's `MainActivity` does (#94).
+///
+/// The text is copied local-only, so Universal Clipboard never sends it to
+/// the user's other devices. With `clearAfterMs`, it is copied with an
+/// expiry date and iOS removes it then. Symudol never reads the clipboard
+/// back to check, so iOS shows no paste prompt.
+enum SensitiveClipboard {
+  static func attach(to registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "io.diogel.symudol/clipboard",
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "copySensitiveText" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let args = call.arguments as? [String: Any]
+      guard let text = args?["text"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "text required", details: nil))
+        return
+      }
+      var options: [UIPasteboard.OptionsKey: Any] = [.localOnly: true]
+      if let clearAfterMs = args?["clearAfterMs"] as? Int {
+        options[.expirationDate] = Date().addingTimeInterval(Double(clearAfterMs) / 1000)
+      }
+      UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: options)
+      result(nil)
     }
   }
 }

@@ -298,9 +298,15 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
     // Signing: no bottom sheet once the event is signed.
     if (signedEvent != null) return null;
 
+    // Scaffold drops the bottom inset before it lays out a bottom sheet, so
+    // it is read here, above the Scaffold, and added to the sheet's padding.
+    // It keeps the buttons above the home indicator on an iPhone (#58).
+    final padding = _sheetPadding(context);
+
     // Signing failed: only show dismiss button.
     if (approval is SigningApprovalContext && approval.isFailed) {
       return _DismissFailedSheet(
+        padding: padding,
         onDismiss: () => ref
             .read(requestControllerProvider.notifier)
             .dismissRequest(approval.request.id),
@@ -315,7 +321,7 @@ class _ApprovalContentState extends ConsumerState<_ApprovalContent> {
     };
 
     return Container(
-      padding: const EdgeInsets.all(DiogelSpacing.space4),
+      padding: padding,
       decoration: BoxDecoration(
         color: DiogelColors.surfaceBackground.withValues(alpha: 0.8),
         border: const Border(top: BorderSide(color: DiogelColors.borderSubtle)),
@@ -621,15 +627,23 @@ class _SignedEventBanner extends StatelessWidget {
   }
 }
 
-class _DismissFailedSheet extends StatelessWidget {
-  const _DismissFailedSheet({required this.onDismiss});
+/// A bottom sheet's padding, with the bottom inset read from [context],
+/// which must be above the Scaffold (#58).
+EdgeInsets _sheetPadding(BuildContext context) =>
+    const EdgeInsets.all(DiogelSpacing.space4).copyWith(
+      bottom: DiogelSpacing.space4 + MediaQuery.paddingOf(context).bottom,
+    );
 
+class _DismissFailedSheet extends StatelessWidget {
+  const _DismissFailedSheet({required this.padding, required this.onDismiss});
+
+  final EdgeInsets padding;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(DiogelSpacing.space4),
+      padding: padding,
       decoration: BoxDecoration(
         color: DiogelColors.surfaceBackground.withValues(alpha: 0.8),
         border: const Border(top: BorderSide(color: DiogelColors.borderSubtle)),

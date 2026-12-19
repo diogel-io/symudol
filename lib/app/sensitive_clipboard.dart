@@ -5,13 +5,15 @@ import 'package:flutter/services.dart';
 
 import 'diogel_log.dart';
 
-/// The channel MainActivity answers sensitive copies on.
+/// The channel MainActivity and, on iOS, AppDelegate answer sensitive
+/// copies on.
 const sensitiveClipboardChannel = MethodChannel('io.diogel.symudol/clipboard');
 
-/// The pending clear of an earlier copy off Android; a newer copy cancels it.
+/// The pending clear of an earlier copy off the phones; a newer copy cancels
+/// it.
 Timer? _pendingClear;
 
-/// Bumped by every copy off Android, so a clear that was already running
+/// Bumped by every copy off the phones, so a clear that was already running
 /// when a newer copy landed leaves that copy alone.
 int _copyGeneration = 0;
 
@@ -19,9 +21,12 @@ int _copyGeneration = 0;
 ///
 /// On Android the copy goes through the native side, which flags the clip so
 /// Android 13+ shows a redacted preview and keyboards are asked not to keep
-/// it; Flutter's [Clipboard.setData] cannot set that flag. A failure is
-/// thrown, never retried as an unmarked copy. Other platforms have no such
-/// flag here and use [Clipboard.setData].
+/// it; Flutter's [Clipboard.setData] cannot set that flag. On iOS it goes
+/// through `AppDelegate`, which copies it local-only, with [clearAfter] as an
+/// expiry date that iOS enforces: nothing reads the clipboard back, so iOS
+/// shows no paste prompt (#58). A failure is thrown, never retried as an
+/// unmarked copy. Other platforms have no such flag here and use
+/// [Clipboard.setData].
 ///
 /// With [clearAfter], the clipboard is cleared after that delay, unless a
 /// newer copy replaced the text (#24).
@@ -31,7 +36,8 @@ Future<void> copySensitiveText(
   Duration? clearAfter,
   MethodChannel channel = sensitiveClipboardChannel,
 }) async {
-  if (defaultTargetPlatform != TargetPlatform.android) {
+  if (defaultTargetPlatform != TargetPlatform.android &&
+      defaultTargetPlatform != TargetPlatform.iOS) {
     await Clipboard.setData(ClipboardData(text: text));
     // Only a copy that happened replaces the earlier one, and its clear.
     _pendingClear?.cancel();
