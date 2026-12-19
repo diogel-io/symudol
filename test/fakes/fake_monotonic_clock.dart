@@ -4,8 +4,13 @@ import 'package:symudol/features/vault/domain/monotonic_clock.dart';
 class FakeMonotonicClock implements MonotonicClock {
   int elapsedMs;
   int bootCount;
+  String bootId;
 
-  FakeMonotonicClock({this.elapsedMs = 1000000, this.bootCount = 1});
+  FakeMonotonicClock({
+    this.elapsedMs = 1000000,
+    this.bootCount = 1,
+    this.bootId = '',
+  });
 
   void advance(Duration by) => elapsedMs += by.inMilliseconds;
 
@@ -15,7 +20,16 @@ class FakeMonotonicClock implements MonotonicClock {
     this.elapsedMs = elapsedMs;
   }
 
+  /// An iPhone restart (#58): no boot count, so only the boot id changes.
+  void rebootIos(String newBootId, {int elapsedMs = 5000}) {
+    bootId = newBootId;
+    this.elapsedMs = elapsedMs;
+  }
+
   @override
-  Future<MonotonicInstant> now() async =>
-      MonotonicInstant(elapsedMs: elapsedMs, bootCount: bootCount);
+  Future<MonotonicInstant> now() async => MonotonicInstant(
+    elapsedMs: elapsedMs,
+    bootCount: bootCount,
+    bootId: bootId,
+  );
 }

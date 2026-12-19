@@ -1,4 +1,6 @@
 import Flutter
+import LocalAuthentication
+import Security
 import UIKit
 
 @main
@@ -9,6 +11,9 @@ import UIKit
   /// Receives pairing links (#55). Held here because Flutter keeps scene
   /// delegates weakly.
   private let nip46Links = Nip46LinkReceiver()
+
+  /// Face ID or Touch ID unlock (#58).
+  private let biometricVault = BiometricKeychainVault()
 
   override func application(
     _ application: UIApplication,
@@ -22,6 +27,12 @@ import UIKit
     registerNip46BackgroundTask(engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Nip46Links") {
       nip46Links.attach(to: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BootClock") {
+      BootClock.attach(to: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BiometricVault") {
+      biometricVault.attach(to: registrar)
     }
   }
 
@@ -184,5 +195,310 @@ final class Nip46LinkReceiver: NSObject, FlutterSceneLifeCycleDelegate {
       return false
     }
     return receive(userActivity.webpageURL)
+  }
+}
+
+/// A clock the user can't change, for PIN lockouts and the "PIN again after a
+/// restart or 72 hours" rule (#58). It answers `io.diogel.symudol/clock` as
+/// Android's `MainActivity` does (#16), with the same `elapsedRealtimeMs`
+/// key.
+///
+/// `CLOCK_MONOTONIC` counts from boot and keeps counting while the phone
+/// sleeps; setting the date or time in Settings doesn't move it. iOS has no
+/// boot count, so `bootCount` is 0 and `bootId` names the boot instead.
+enum BootClock {
+  static func attach(to registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "io.diogel.symudol/clock",
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "now":
+        let reading: [String: Any] = [
+          "elapsedRealtimeMs": Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000),
+          "bootCount": 0,
+          "bootId": bootId,
+        ]
+        result(reading)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Names this boot, read once per launch. The kernel's boot session UUID
+  /// where iOS gives it; otherwise the boot time, which moves when the
+  /// date is changed. Failing both, a value for this launch only. Each
+  /// fallback can make Symudol see a restart that didn't happen, which asks
+  /// for the PIN again and starts a lockout over; none can shorten one.
+  static let bootId: String = bootSessionId() ?? bootTimeId() ?? "launch:\(UUID().uuidString)"
+
+  private static func bootSessionId() -> String? {
+    var size = 0
+    guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 1 else {
+      return nil
+    }
+    var buffer = [CChar](repeating: 0, count: size)
+    guard sysctlbyname("kern.bootsessionuuid", &buffer, &size, nil, 0) == 0 else {
+      return nil
+    }
+    let uuid = String(cString: buffer)
+    return uuid.isEmpty ? nil : "session:\(uuid)"
+  }
+
+  private static func bootTimeId() -> String? {
+    var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+    var bootTime = timeval()
+    var size = MemoryLayout<timeval>.stride
+    guard sysctl(&mib, u_int(mib.count), &bootTime, &size, nil, 0) == 0, bootTime.tv_sec > 0 else {
+      return nil
+    }
+    return "boottime:\(bootTime.tv_sec).\(bootTime.tv_usec)"
+  }
+}
+
+/// Face ID or Touch ID unlock (#58). It answers `io.diogel.symudol/biometric`
+/// with the methods of Android's `BiometricVault.kt` (#23).
+///
+/// The vault's data key is kept in a Keychain item that needs the currently
+/// enrolled Face ID or Touch ID for every read, so the Keychain, not a yes
+/// from a dialog, guards it. The item is on this device only, never synced
+/// or backed up, and exists only while the phone has a passcode. Enrolling
+/// a new face or finger, or removing the passcode, makes it unreadable; Dart
+/// then turns biometric unlock off and the PIN still works.
+///
+/// Each wrap writes a new item, named by `alias`, beside the old one. The old
+/// ones are deleted only once the new one has been read back. The data key
+/// is never logged (SR-21).
+final class BiometricKeychainVault {
+  private static let service = "io.diogel.symudol.biometric"
+  private static let aliasPrefix = "symudol_biometric_dek"
+
+  /// Keychain reads with Face ID wait for the user, so they run here and
+  /// answer on the main thread.
+  private let queue = DispatchQueue(label: "io.diogel.symudol.biometric")
+
+  func attach(to registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "io.diogel.symudol/biometric",
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterError(code: "unavailable", message: "no biometric vault", details: nil))
+        return
+      }
+      self.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any]
+    switch call.method {
+    case "availability":
+      result(Self.availability())
+    case "kind":
+      result(Self.kind())
+    case "wrap":
+      guard let dek = (args?["dek"] as? FlutterStandardTypedData)?.data, !dek.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "dek required", details: nil))
+        return
+      }
+      queue.async {
+        let answer = self.wrap(dek)
+        DispatchQueue.main.async { result(answer) }
+      }
+    case "unwrap":
+      guard let alias = args?["alias"] as? String, Self.isBiometricAlias(alias) else {
+        result(FlutterError(code: "INVALID_ARGS", message: "alias required", details: nil))
+        return
+      }
+      queue.async {
+        let answer = self.unwrap(alias)
+        DispatchQueue.main.async { result(answer) }
+      }
+    case "deleteKey":
+      queue.async {
+        let status = SecItemDelete(Self.baseQuery() as CFDictionary)
+        let answer: Any? = status == errSecSuccess || status == errSecItemNotFound
+          ? nil
+          : FlutterError(code: "failed", message: "could not delete the key", details: nil)
+        DispatchQueue.main.async { result(answer) }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  static func isBiometricAlias(_ alias: String) -> Bool {
+    alias.hasPrefix("\(aliasPrefix).")
+  }
+
+  /// The Dart name for whether Face ID or Touch ID can be used now.
+  static func availability() -> String {
+    let context = LAContext()
+    var error: NSError?
+    if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
+      return "available"
+    }
+    switch error.flatMap({ LAError.Code(rawValue: $0.code) }) {
+    case .biometryNotEnrolled:
+      return "noneEnrolled"
+    case .biometryLockout:
+      // Enrolled, but locked until the passcode is entered: the unlock
+      // screen says so when it is tried.
+      return "available"
+    case .biometryNotAvailable where context.biometryType == .none:
+      return "noHardware"
+    default:
+      return "unavailable"
+    }
+  }
+
+  /// The Dart `BiometricKind` name for what the phone has.
+  static func kind() -> String {
+    let context = LAContext()
+    var error: NSError?
+    _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    switch context.biometryType {
+    case .faceID:
+      return "faceId"
+    case .touchID:
+      return "touchId"
+    default:
+      return "fingerprintOrFace"
+    }
+  }
+
+  private static func baseQuery() -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+    ]
+  }
+
+  private static func context(reason: String) -> LAContext {
+    let context = LAContext()
+    context.localizedReason = reason
+    context.localizedCancelTitle = "Use PIN"
+    // Biometrics only: no passcode fallback, which the item would refuse.
+    context.localizedFallbackTitle = ""
+    return context
+  }
+
+  private func wrap(_ dek: Data) -> Any {
+    var error: Unmanaged<CFError>?
+    guard let access = SecAccessControlCreateWithFlags(
+      kCFAllocatorDefault,
+      kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+      .biometryCurrentSet,
+      &error
+    ) else {
+      return FlutterError(code: "failed", message: "could not create the biometric key", details: nil)
+    }
+    let alias = "\(Self.aliasPrefix).\(Int64(Date().timeIntervalSince1970 * 1000))"
+    var add = Self.baseQuery()
+    add[kSecAttrAccount as String] = alias
+    add[kSecAttrAccessControl as String] = access
+    add[kSecValueData as String] = dek
+    let added = SecItemAdd(add as CFDictionary, nil)
+    if added == errSecInteractionNotAllowed {
+      return FlutterError(code: "unavailable", message: "the phone has no passcode", details: nil)
+    }
+    guard added == errSecSuccess else {
+      return FlutterError(code: "failed", message: "could not save the biometric key", details: nil)
+    }
+    // Read it back, so turning on shows the Face ID prompt as Android's does,
+    // and nothing is switched on that can't be read.
+    let readBack = self.read(alias, reason: "Turn on biometric unlock")
+    guard let stored = readBack as? Data, stored == dek else {
+      deleteItem(alias)
+      if readBack is FlutterError {
+        return readBack
+      }
+      return FlutterError(code: "failed", message: "the biometric key did not match", details: nil)
+    }
+    deleteItems(except: alias)
+    return [
+      "alias": alias,
+      "iv": FlutterStandardTypedData(bytes: Data()),
+      "ciphertext": FlutterStandardTypedData(bytes: Data()),
+    ] as [String: Any]
+  }
+
+  private func unwrap(_ alias: String) -> Any {
+    let outcome = self.read(alias, reason: "Unlock Symudol")
+    if let dek = outcome as? Data {
+      return FlutterStandardTypedData(bytes: dek)
+    }
+    return outcome
+  }
+
+  /// The item's data, or the `FlutterError` Dart acts on. Shows the system
+  /// prompt.
+  private func read(_ alias: String, reason: String) -> Any {
+    var query = Self.baseQuery()
+    query[kSecAttrAccount as String] = alias
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    query[kSecUseAuthenticationContext as String] = Self.context(reason: reason)
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    switch status {
+    case errSecSuccess:
+      guard let data = item as? Data else {
+        return FlutterError(code: "failed", message: "the biometric key is unreadable", details: nil)
+      }
+      return data
+    case errSecUserCanceled:
+      return FlutterError(code: "cancelled", message: "cancelled", details: nil)
+    case errSecItemNotFound:
+      // Also what a new face or finger leaves: the item can't be read again.
+      return FlutterError(code: "keyInvalidated", message: "the biometric key is gone", details: nil)
+    case errSecAuthFailed:
+      if Self.isLockedOut() {
+        return FlutterError(code: "lockedOut", message: "too many attempts", details: nil)
+      }
+      return FlutterError(code: "failed", message: "the biometric check failed", details: nil)
+    case errSecInteractionNotAllowed:
+      return FlutterError(code: "unavailable", message: "the prompt can't be shown now", details: nil)
+    default:
+      return FlutterError(code: "failed", message: "Keychain error \(status)", details: nil)
+    }
+  }
+
+  private static func isLockedOut() -> Bool {
+    var error: NSError?
+    _ = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    return error.flatMap({ LAError.Code(rawValue: $0.code) }) == .biometryLockout
+  }
+
+  private func deleteItem(_ alias: String) {
+    var query = Self.baseQuery()
+    query[kSecAttrAccount as String] = alias
+    SecItemDelete(query as CFDictionary)
+  }
+
+  /// Deletes every biometric item but `keep`. Listing names needs no
+  /// biometric, and nothing here prompts.
+  private func deleteItems(except keep: String) {
+    let context = LAContext()
+    context.interactionNotAllowed = true
+    var query = Self.baseQuery()
+    query[kSecReturnAttributes as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitAll
+    query[kSecUseAuthenticationContext as String] = context
+    var items: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess,
+      let found = items as? [[String: Any]]
+    else {
+      return
+    }
+    for attributes in found {
+      if let alias = attributes[kSecAttrAccount as String] as? String, alias != keep {
+        deleteItem(alias)
+      }
+    }
   }
 }

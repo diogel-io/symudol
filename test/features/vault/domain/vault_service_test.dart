@@ -281,6 +281,29 @@ void main() {
       expect(vaultService.state, isA<VaultUnlocked>());
     });
 
+    test(
+      'an iPhone restart, a new boot id, restarts the lockout (#58)',
+      () async {
+        clock
+          ..bootCount = 0
+          ..bootId = 'session:first';
+        await vaultService.createVault('123456');
+        await vaultService.lock();
+        await failTimes(4);
+        await expectLater(
+          vaultService.unlock('000000'),
+          throwsA(isA<InvalidPinException>()),
+        );
+        clock.advance(const Duration(seconds: 20));
+        expect(await lockedOutFor(), const Duration(seconds: 10));
+
+        // A later elapsed time on another boot must not count as served.
+        clock.rebootIos('session:second', elapsedMs: clock.elapsedMs + 60000);
+
+        expect(await lockedOutFor(), const Duration(seconds: 30));
+      },
+    );
+
     test('an elapsed clock that went backwards restarts the lockout', () async {
       await vaultService.createVault('123456');
       await vaultService.lock();
@@ -835,6 +858,36 @@ void main() {
       await vaultService.unlockWithBiometric();
       expect(vaultService.state, isA<VaultUnlocked>());
     });
+
+    test('an iPhone restart, a new boot id, asks for the PIN (#58)', () async {
+      clock
+        ..bootCount = 0
+        ..bootId = 'session:first';
+      await enabledThenLocked();
+      expect((await vaultService.getBiometricUnlockStatus()).canUnlock, isTrue);
+
+      clock.rebootIos('session:second', elapsedMs: clock.elapsedMs + 1000);
+
+      expect(
+        (await vaultService.getBiometricUnlockStatus()).pinRequired,
+        isTrue,
+      );
+      await expectLater(
+        vaultService.unlockWithBiometric(),
+        throwsA(isA<BiometricPinRequiredException>()),
+      );
+    });
+
+    test(
+      'the status carries the biometric kind for the wording (#58)',
+      () async {
+        biometric.kindValue = BiometricKind.faceId;
+        expect(
+          (await vaultService.getBiometricUnlockStatus()).kind,
+          BiometricKind.faceId,
+        );
+      },
+    );
 
     test('72 hours after the last PIN, the PIN is needed first', () async {
       await enabledThenLocked();

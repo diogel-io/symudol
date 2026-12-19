@@ -5,6 +5,7 @@ import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_failure.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
+import 'package:symudol/features/vault/presentation/biometric_wording.dart';
 import 'package:symudol/features/vault/presentation/vault_failure_messages.dart';
 import '../../../theme/tokens.dart';
 import '../../backup/application/backup_providers.dart';
@@ -264,7 +265,10 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
                   ] else if (failure != null) ...[
                     const SizedBox(height: DiogelSpacing.space2),
                     Text(
-                      vaultFailureMessage(failure),
+                      vaultFailureMessage(
+                        failure,
+                        biometricKind: biometric.kind,
+                      ),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
@@ -387,9 +391,9 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
                     // Also during a PIN lockout: a fingerprint proves the
                     // owner (#23).
                     PinButtonIcon(
-                      Icons.fingerprint,
+                      biometricIcon(biometric.kind),
                       key: const Key('biometricUnlockButton'),
-                      semanticLabel: 'Unlock with fingerprint or face',
+                      semanticLabel: biometricUnlockLabel(biometric.kind),
                       onPressed:
                           biometric.canUnlock && !controllerState.isLoading
                           ? _unlockWithBiometric

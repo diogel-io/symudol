@@ -1,8 +1,8 @@
 # Biometric Unlock — Decision
 
 Decided 2026-10-20 in diogel-io/symudol#23, for 1.0.0. Meets security requirement SR-29 (workspace
-`10-products/symudol/requirements/security/signer-security-requirements.md`). iOS (Face ID) comes
-with the iOS ticket.
+`10-products/symudol/requirements/security/signer-security-requirements.md`). Face ID and Touch ID
+on iOS followed in diogel-io/symudol#58; see "On iOS".
 
 ## What It Is
 
@@ -30,6 +30,44 @@ next to the PIN's Argon2id wrap (`pin-protection.md`, "Key Envelope and Migratio
 The DEK crosses the method channel only in `wrap` and `unwrap`. Native code zeroes its copies once
 they're handed over, and nothing about them is logged (SR-21).
 
+## On iOS
+
+Added in #58. The same rules apply: opt-in, the PIN to turn it on, the PIN again after a restart or
+72 hours, and the same messages. Only the key store differs (`BiometricKeychainVault` in
+`ios/Runner/AppDelegate.swift`):
+
+- **The item.** iOS has no Keystore cipher to hand a prompt, so the DEK itself is kept in a
+  Keychain item, `symudol_biometric_dek.<time>` in the service `io.diogel.symudol.biometric`. Its
+  access control is `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.biometryCurrentSet`:
+  every read needs Face ID or Touch ID, the item never leaves this phone (no iCloud Keychain, no
+  backup), and it exists only while the phone has a passcode. The wrap stored in Dart holds only the
+  item's name; its IV and ciphertext are empty.
+- **The check is the Keychain's.** The Secure Enclave releases the item only after the biometric
+  check, as the Keystore does on Android. A yes from a dialog alone can't read it. This is why
+  Symudol doesn't use `local_auth`.
+- **Turning on.** A new item is written beside the old one, then read back, which shows the Face ID
+  prompt. The older items are deleted only once the read succeeds, so a cancelled prompt leaves the
+  existing item working.
+- **When the key is lost.** Enrolling a new face or finger, resetting Face ID, or removing the
+  passcode makes the item unreadable; iOS reports it as gone. Symudol turns biometric unlock off with
+  the same message as on Android, and the PIN still works. With no face or finger enrolled, iOS
+  reports none enrolled and Symudol turns it off at the next status read.
+- **Errors.** A cancelled prompt is `cancelled`. Too many wrong faces is `lockedOut` and sends the
+  user to the PIN. The prompt offers "Use PIN" and no passcode fallback.
+- **The DEK is in the Keychain, not wrapped.** On Android only a wrapped copy is stored. The
+  Keychain item is hardware-protected, this-device-only and unsynced, and exists only while
+  biometric unlock is on. Swift can't reliably zero the copy it reads; the item's data is never
+  logged (SR-21).
+- **The clock.** iOS has no boot count, so `AppDelegate` answers the clock channel with
+  `CLOCK_MONOTONIC` (time since boot, sleep included; changing the date doesn't move it) and a boot
+  identifier: the kernel's boot session UUID where iOS gives it, else the boot time. The boot time
+  moves when the date is changed, and failing both a per-launch value is used. Each fallback can only
+  make Symudol see a restart that didn't happen, which asks for the PIN again and starts a lockout
+  over; none can shorten either. Which one an iPhone gives is checked on a device.
+- **Wording.** Settings, the PIN dialog and the unlock screen say "Face ID" or "Touch ID", by what
+  the phone has, and "Set up Face ID in Settings first" rather than Android settings.
+  `NSFaceIDUsageDescription` gives the reason iOS shows the first time.
+
 ## When the PIN Is Still Needed
 
 The PIN stays the root of the vault:
@@ -38,8 +76,8 @@ The PIN stays the root of the vault:
   lockout, counts towards wipe-after-N), then shows the system prompt. Someone holding an unlocked
   phone can't add a biometric path without the PIN.
 - **After a phone restart.** Every successful PIN check records `vault_pin_verified_at` on the
-  monotonic clock (boot count plus elapsed time, as the lockout uses). A different boot count asks
-  for the PIN.
+  monotonic clock (boot count, boot id on iOS, plus elapsed time, as the lockout uses). A different
+  boot asks for the PIN.
 - **72 hours after the last PIN check.** A biometric unlock doesn't renew it. App restarts don't
   count: Android kills background apps often, and asking for the PIN each time would leave
   biometrics rarely usable.

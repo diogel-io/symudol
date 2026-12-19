@@ -10,6 +10,7 @@ import '../../nip55/presentation/trusted_apps_screen.dart';
 import '../../vault/application/vault_providers.dart';
 import '../../vault/domain/biometric_unlock_status.dart';
 import '../../vault/domain/biometric_vault.dart';
+import '../../vault/presentation/biometric_wording.dart';
 import '../../vault/presentation/vault_failure_messages.dart';
 import 'change_pin_screen.dart';
 import 'privacy_policy_link.dart';
@@ -51,12 +52,11 @@ String biometricUnlockSubtitle(BiometricUnlockStatus status) {
   }
   if (status.enabled ||
       status.availability == BiometricAvailability.available) {
-    return 'Unlock with your fingerprint or face; the PIN is still needed '
-        'after a restart or every 72 hours';
+    return 'Unlock with ${biometricName(status.kind)}; the PIN is still '
+        'needed after a restart or every 72 hours';
   }
   return switch (status.availability) {
-    BiometricAvailability.noneEnrolled =>
-      'Add a fingerprint or face in Android settings first',
+    BiometricAvailability.noneEnrolled => biometricEnrolHint(status.kind),
     BiometricAvailability.noHardware =>
       'This phone has no strong biometric sensor',
     _ => 'Not available on this phone',
@@ -97,7 +97,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsTile(
             key: const Key('biometricUnlockTile'),
-            icon: Icons.fingerprint,
+            icon: biometricIcon(biometricUnlock.kind),
             title: 'Biometric Unlock',
             subtitle: biometricUnlockSubtitle(biometricUnlock),
             trailing: Switch(
@@ -349,8 +349,9 @@ class SettingsScreen extends ConsumerWidget {
         .setWipeAfterFailures(attempts);
   }
 
-  /// The tile itself: re-reads the sensor first, since a fingerprint may
-  /// have been added in Android settings since this screen opened (#23).
+  /// The tile itself: re-reads the sensor first, since a fingerprint or face
+  /// may have been added in the phone's settings since this screen opened
+  /// (#23).
   Future<void> _toggleBiometricUnlock(
     BuildContext context,
     WidgetRef ref,
@@ -385,13 +386,25 @@ class SettingsScreen extends ConsumerWidget {
     }
     final pin = await showDialog<String>(
       context: context,
-      builder: (_) => const BiometricPinDialog(),
+      builder: (_) => BiometricPinDialog(
+        kind: ref.read(vaultControllerProvider).biometricUnlock.kind,
+      ),
     );
     if (pin == null) return;
     final failure = await notifier.enableBiometricUnlock(pin);
     if (failure != null) {
       messenger.showSnackBar(
-        SnackBar(content: Text(vaultFailureMessage(failure))),
+        SnackBar(
+          content: Text(
+            vaultFailureMessage(
+              failure,
+              biometricKind: ref
+                  .read(vaultControllerProvider)
+                  .biometricUnlock
+                  .kind,
+            ),
+          ),
+        ),
       );
     } else if (ref.read(vaultControllerProvider).biometricUnlock.enabled) {
       messenger.showSnackBar(
