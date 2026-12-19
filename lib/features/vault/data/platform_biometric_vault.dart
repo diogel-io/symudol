@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:symudol/app/diogel_log.dart';
 import 'package:symudol/features/vault/domain/biometric_vault.dart';
 import 'package:symudol/features/vault/domain/vault_exceptions.dart';
 
@@ -56,7 +57,9 @@ class PlatformBiometricVault implements BiometricVault {
       );
     } on MissingPluginException {
       return BiometricKind.fingerprintOrFace;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      // Only the wording depends on it, so fall back to the generic words.
+      diogelLog('PlatformBiometricVault: could not read the kind: ${e.code}');
       return BiometricKind.fingerprintOrFace;
     }
   }

@@ -232,14 +232,21 @@ enum BootClock {
   /// date is changed. Failing both, a value for this launch only. Each
   /// fallback can make Symudol see a restart that didn't happen, which asks
   /// for the PIN again and starts a lockout over; none can shorten one.
-  static let bootId: String = bootSessionId() ?? bootTimeId() ?? "launch:\(UUID().uuidString)"
+  static let bootId: String = {
+    if let id = bootSessionId() ?? bootTimeId() {
+      return id
+    }
+    NSLog("BootClock: no boot identifier; using one per launch")
+    return "launch:\(UUID().uuidString)"
+  }()
 
   private static func bootSessionId() -> String? {
     var size = 0
     guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 1 else {
       return nil
     }
-    var buffer = [CChar](repeating: 0, count: size)
+    // One more than asked for, so the string always ends in a NUL.
+    var buffer = [CChar](repeating: 0, count: size + 1)
     guard sysctlbyname("kern.bootsessionuuid", &buffer, &size, nil, 0) == 0 else {
       return nil
     }
@@ -474,10 +481,11 @@ final class BiometricKeychainVault {
     return error.flatMap({ LAError.Code(rawValue: $0.code) }) == .biometryLockout
   }
 
-  private func deleteItem(_ alias: String) {
+  @discardableResult
+  private func deleteItem(_ alias: String) -> OSStatus {
     var query = Self.baseQuery()
     query[kSecAttrAccount as String] = alias
-    SecItemDelete(query as CFDictionary)
+    return SecItemDelete(query as CFDictionary)
   }
 
   /// Deletes every biometric item but `keep`. Listing names needs no
@@ -490,14 +498,21 @@ final class BiometricKeychainVault {
     query[kSecMatchLimit as String] = kSecMatchLimitAll
     query[kSecUseAuthenticationContext as String] = context
     var items: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess,
-      let found = items as? [[String: Any]]
-    else {
+    let listed = SecItemCopyMatching(query as CFDictionary, &items)
+    guard listed == errSecSuccess, let found = items as? [[String: Any]] else {
+      // The wrap no longer names an old item, so one left behind is only
+      // logged, as on Android. The status only, never the data.
+      if listed != errSecItemNotFound {
+        NSLog("BiometricKeychainVault: could not list old items: \(listed)")
+      }
       return
     }
     for attributes in found {
       if let alias = attributes[kSecAttrAccount as String] as? String, alias != keep {
-        deleteItem(alias)
+        let deleted = deleteItem(alias)
+        if deleted != errSecSuccess && deleted != errSecItemNotFound {
+          NSLog("BiometricKeychainVault: could not delete an old item: \(deleted)")
+        }
       }
     }
   }

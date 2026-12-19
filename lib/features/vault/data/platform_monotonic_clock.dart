@@ -14,15 +14,23 @@ import 'package:symudol/features/vault/domain/monotonic_clock.dart';
 class PlatformMonotonicClock implements MonotonicClock {
   static const MethodChannel _channel = MethodChannel('io.diogel.symudol/clock');
 
-  /// Whether a native clock answers: on Android and iOS, unless a test says
-  /// otherwise.
-  final bool? hasNativeClock;
+  /// The phone platform to answer for. Unset, it is the platform Symudol runs
+  /// on, and anything but Android and iOS has no native clock.
+  final TargetPlatform? platform;
 
-  const PlatformMonotonicClock({this.hasNativeClock});
+  const PlatformMonotonicClock({this.platform});
+
+  TargetPlatform? get _native {
+    if (platform != null) return platform;
+    if (Platform.isAndroid) return TargetPlatform.android;
+    if (Platform.isIOS) return TargetPlatform.iOS;
+    return null;
+  }
 
   @override
   Future<MonotonicInstant> now() async {
-    if (!(hasNativeClock ?? (Platform.isAndroid || Platform.isIOS))) {
+    final native = _native;
+    if (native == null) {
       return MonotonicInstant(
         elapsedMs: DateTime.now().millisecondsSinceEpoch,
         bootCount: 0,
@@ -31,10 +39,17 @@ class PlatformMonotonicClock implements MonotonicClock {
     // No fallback to wall time on a phone: a lockout started on one clock
     // cannot be measured on the other.
     final reading = await _channel.invokeMapMethod<String, Object?>('now');
+    final bootId = reading!['bootId'] as String? ?? '';
+    // iOS has no boot count, so without a boot id every boot would look the
+    // same and a restart would neither ask for the PIN nor restart a
+    // lockout. Fail instead, as a missing clock does on Android.
+    if (native == TargetPlatform.iOS && bootId.isEmpty) {
+      throw StateError('The iOS clock gave no boot id');
+    }
     return MonotonicInstant(
-      elapsedMs: reading!['elapsedRealtimeMs'] as int,
+      elapsedMs: reading['elapsedRealtimeMs'] as int,
       bootCount: reading['bootCount'] as int,
-      bootId: reading['bootId'] as String? ?? '',
+      bootId: bootId,
     );
   }
 }
