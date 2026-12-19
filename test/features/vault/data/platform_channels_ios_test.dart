@@ -31,7 +31,7 @@ void main() {
       });
 
       final now = await const PlatformMonotonicClock(
-        hasNativeClock: true,
+        platform: TargetPlatform.iOS,
       ).now();
 
       expect(now.elapsedMs, 123456);
@@ -46,10 +46,31 @@ void main() {
       );
 
       final now = await const PlatformMonotonicClock(
-        hasNativeClock: true,
+        platform: TargetPlatform.android,
       ).now();
 
       expect(now.bootCount, 4);
+      expect(now.bootId, '');
+    });
+
+    test(
+      'an iOS answer with no boot id is an error, not one long boot',
+      () async {
+        messenger.setMockMethodCallHandler(
+          clockChannel,
+          (call) async => {'elapsedRealtimeMs': 7, 'bootCount': 0},
+        );
+
+        await expectLater(
+          const PlatformMonotonicClock(platform: TargetPlatform.iOS).now(),
+          throwsStateError,
+        );
+      },
+    );
+
+    test('off the phones it falls back to wall time', () async {
+      final now = await const PlatformMonotonicClock().now();
+      expect(now.bootCount, 0);
       expect(now.bootId, '');
     });
   });
@@ -80,6 +101,11 @@ void main() {
 
     test('an unknown kind falls back to the generic wording', () async {
       answer((call) => 'opticId');
+      expect(await vault.kind(), BiometricKind.fingerprintOrFace);
+    });
+
+    test('a failed kind read falls back to the generic wording', () async {
+      answer((call) => throw PlatformException(code: 'failed'));
       expect(await vault.kind(), BiometricKind.fingerprintOrFace);
     });
 
