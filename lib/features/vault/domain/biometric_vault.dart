@@ -15,11 +15,27 @@ enum BiometricAvailability {
   unavailable,
 }
 
+/// Which biometric the phone has, for the wording on screen (#58).
+enum BiometricKind {
+  /// Android, or a phone that doesn't say: "fingerprint or face".
+  fingerprintOrFace,
+
+  /// An iPhone with Face ID.
+  faceId,
+
+  /// An iPhone with Touch ID.
+  touchId,
+}
+
 /// The vault's DEK encrypted under the biometric Keystore key (#23).
 ///
 /// AES-GCM: the tag checks that [ciphertext] is exactly what was wrapped.
 /// [alias] names the Keystore key: each wrap gets its own, so a cancelled
 /// turn-on leaves the previous key in place.
+///
+/// On iOS the DEK itself is kept in a Keychain item that needs Face ID or
+/// Touch ID for every read (#58). [alias] names that item, and [iv] and
+/// [ciphertext] are empty.
 class BiometricWrap {
   final String alias;
   final String iv;
@@ -54,11 +70,17 @@ class BiometricWrap {
 /// `BiometricPrompt` with the key's cipher, so [wrap] and [unwrap] both show
 /// the system prompt. Adding a fingerprint invalidates the key.
 ///
+/// On iOS the Keychain checks Face ID or Touch ID before it releases the
+/// DEK, and enrolling a new face or finger makes the item unreadable (#58).
+///
 /// Throws [BiometricCancelledException], [BiometricLockedOutException],
 /// [BiometricKeyInvalidatedException] or [BiometricFailedException] (from
 /// `vault_exceptions.dart`).
 abstract interface class BiometricVault {
   Future<BiometricAvailability> availability();
+
+  /// Which biometric the phone has, for the wording on screen.
+  Future<BiometricKind> kind();
 
   /// Creates a new key and encrypts [dek] under it. Older keys are deleted
   /// only once this succeeds.

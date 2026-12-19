@@ -9,6 +9,7 @@ import 'package:symudol/features/vault/domain/vault_exceptions.dart';
 /// [unwrap] stands for one system prompt.
 class FakeBiometricVault implements BiometricVault {
   BiometricAvailability availabilityValue = BiometricAvailability.available;
+  BiometricKind kindValue = BiometricKind.fingerprintOrFace;
 
   /// Thrown by the next prompt instead of succeeding, then cleared.
   VaultException? nextPromptError;
@@ -36,6 +37,9 @@ class FakeBiometricVault implements BiometricVault {
     availabilityReads++;
     return availabilityValue;
   }
+
+  @override
+  Future<BiometricKind> kind() async => kindValue;
 
   @override
   Future<BiometricWrap> wrap(Uint8List dek) async {

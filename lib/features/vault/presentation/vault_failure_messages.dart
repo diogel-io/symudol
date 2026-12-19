@@ -1,6 +1,13 @@
+import '../domain/biometric_vault.dart';
 import '../domain/vault_failure.dart';
+import 'biometric_wording.dart';
 
-String vaultFailureMessage(VaultFailure failure) {
+/// The message for [failure]. [biometricKind] words the biometric ones for
+/// the phone (#58).
+String vaultFailureMessage(
+  VaultFailure failure, {
+  BiometricKind biometricKind = BiometricKind.fingerprintOrFace,
+}) {
   if (failure is VaultLockedFailure) {
     return 'Vault is locked. Please unlock it first.';
   }
@@ -41,8 +48,8 @@ String vaultFailureMessage(VaultFailure failure) {
     return 'Too many biometric attempts. Unlock with your PIN.';
   }
   if (failure is BiometricKeyInvalidatedFailure) {
-    return "Biometric unlock was turned off because this phone's fingerprints or "
-        'face changed. Unlock with your PIN.';
+    return 'Biometric unlock was turned off because '
+        '${biometricChangedReason(biometricKind)}. Unlock with your PIN.';
   }
   if (failure is BiometricFailure) {
     return 'The biometric check did not work. Unlock with your PIN.';

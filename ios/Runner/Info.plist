@@ -43,6 +43,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Symudol uses the camera to scan a nostrconnect QR code when you pair a remote client.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Symudol uses Face ID to unlock your vault, if you turn biometric unlock on.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Symudol opens your photos so you can choose a profile picture or banner.</string>
 	<key>UIApplicationSceneManifest</key>

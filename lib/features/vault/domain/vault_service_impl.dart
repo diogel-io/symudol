@@ -415,6 +415,17 @@ class VaultServiceImpl implements VaultService {
       );
       availability = BiometricAvailability.unavailable;
     }
+    BiometricKind kind;
+    try {
+      kind = await _biometricVault.kind();
+    } catch (e, stack) {
+      diogelLog(
+        'VaultService: could not read the biometric kind',
+        error: e,
+        stackTrace: stack,
+      );
+      kind = BiometricKind.fingerprintOrFace;
+    }
     // With no fingerprint left, Android has invalidated the key for good
     // (as with a new one): turn it off now rather than claim it's on (#23).
     // In the queue, so a turn-on still saving its wrap can't land after the
@@ -436,6 +447,7 @@ class VaultServiceImpl implements VaultService {
       availability: availability,
       pinRequired: enabled && await _biometricNeedsPin(),
       turnedOff: turnedOff,
+      kind: kind,
     );
   }
 
@@ -446,7 +458,7 @@ class VaultServiceImpl implements VaultService {
     final verifiedAt = await _store.getPinVerifiedAt();
     if (verifiedAt == null) return true;
     final now = await _clock.now();
-    if (now.bootCount != verifiedAt.bootCount) return true;
+    if (!now.isSameBootAs(verifiedAt)) return true;
     final sinceMs = now.elapsedMs - verifiedAt.elapsedMs;
     return sinceMs < 0 || sinceMs >= biometricPinInterval.inMilliseconds;
   }

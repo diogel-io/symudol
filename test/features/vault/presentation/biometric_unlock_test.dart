@@ -191,6 +191,41 @@ void main() {
       expect(find.byType(UnlockVaultScreen), findsNothing);
     });
 
+    testWidgets('on an iPhone the button is Face ID (#58)', (tester) async {
+      await turnOn();
+      biometric
+        ..kindValue = BiometricKind.faceId
+        ..nextPromptError = const BiometricCancelledException();
+
+      await pumpApp(tester);
+
+      expect(
+        find.descendant(
+          of: fingerprintButton(),
+          matching: find.byIcon(Icons.face),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Unlock with Face ID'), findsOneWidget);
+    });
+
+    testWidgets('a new face on an iPhone says Face ID changed (#58)', (
+      tester,
+    ) async {
+      await turnOn();
+      biometric
+        ..kindValue = BiometricKind.faceId
+        ..invalidated = true;
+
+      await pumpApp(tester);
+
+      expect(
+        find.textContaining('because Face ID changed on this phone'),
+        findsOneWidget,
+      );
+      expect(await store.getBiometricWrap(), isNull);
+    });
+
     testWidgets("says when the phone can't use it right now", (tester) async {
       await turnOn();
       biometric.availabilityValue = BiometricAvailability.unavailable;
@@ -381,6 +416,47 @@ void main() {
       expect(biometricSwitch(tester).onChanged, isNotNull);
       expect(
         find.textContaining('Unlock with your fingerprint or face'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('on an iPhone with Face ID it says Face ID (#58)', (
+      tester,
+    ) async {
+      biometric.kindValue = BiometricKind.faceId;
+      await openSettings(tester);
+
+      expect(
+        find.textContaining('Unlock with Face ID; the PIN is still needed'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.face), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('biometricUnlockSwitch')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('then confirm with Face ID.'), findsOneWidget);
+    });
+
+    testWidgets('an iPhone with no Face ID set up points to Settings (#58)', (
+      tester,
+    ) async {
+      biometric
+        ..kindValue = BiometricKind.faceId
+        ..availabilityValue = BiometricAvailability.noneEnrolled;
+      await openSettings(tester);
+
+      expect(find.text('Set up Face ID in Settings first'), findsOneWidget);
+      expect(find.textContaining('Android'), findsNothing);
+    });
+
+    testWidgets('on an iPhone with Touch ID it says Touch ID (#58)', (
+      tester,
+    ) async {
+      biometric.kindValue = BiometricKind.touchId;
+      await openSettings(tester);
+
+      expect(
+        find.textContaining('Unlock with Touch ID; the PIN is still needed'),
         findsOneWidget,
       );
     });

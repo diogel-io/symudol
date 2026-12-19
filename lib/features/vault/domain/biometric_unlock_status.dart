@@ -16,11 +16,15 @@ class BiometricUnlockStatus {
   /// longer has a fingerprint enrolled and the key went with it.
   final bool turnedOff;
 
+  /// Which biometric the phone has, for the wording on screen (#58).
+  final BiometricKind kind;
+
   const BiometricUnlockStatus({
     required this.enabled,
     required this.availability,
     required this.pinRequired,
     this.turnedOff = false,
+    this.kind = BiometricKind.fingerprintOrFace,
   });
 
   static const off = BiometricUnlockStatus(
@@ -45,9 +49,10 @@ class BiometricUnlockStatus {
       other.enabled == enabled &&
       other.availability == availability &&
       other.pinRequired == pinRequired &&
-      other.turnedOff == turnedOff;
+      other.turnedOff == turnedOff &&
+      other.kind == kind;
 
   @override
   int get hashCode =>
-      Object.hash(enabled, availability, pinRequired, turnedOff);
+      Object.hash(enabled, availability, pinRequired, turnedOff, kind);
 }
