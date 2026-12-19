@@ -114,6 +114,8 @@ void main() {
       );
       await tester.tap(find.text('Remote Signer (NIP-46)'));
       await _pumpUntil(tester, find.byType(Nip46ConnectionsScreen));
+      // Let the page finish sliding in before tapping its app bar.
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byTooltip('New connection'));
       await _pumpUntil(tester, find.text('Generate bunker:// token'));
       await tester.tap(find.text('Generate bunker:// token'));
