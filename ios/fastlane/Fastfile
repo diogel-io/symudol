@@ -71,7 +71,8 @@ platform :ios do
     ipa = Dir[File.join(REPO_ROOT, "build/ios/ipa/*.ipa")].first
     UI.user_error!("flutter build ipa produced no .ipa") unless ipa
 
-    # Internal only: no groups and no external distribution. Testers are added by hand (#56).
+    # Internal only: no groups and no external distribution. The "Symudol internal" group gets each
+    # build by automatic distribution (documentation/releasing.md, "Internal testers").
     upload_to_testflight(
       api_key: api_key,
       ipa: ipa,

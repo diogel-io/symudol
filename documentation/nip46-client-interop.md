@@ -31,9 +31,10 @@ Against the NIP-46 text in the Diogel workspace's NIPs reference (`46.md`):
 | Leaving the foreground on iOS | iOS freezes Symudol, and its sockets, seconds after it leaves the foreground. A response still being answered then gets a background task of up to 10 s to reach its relay. Nothing else runs in the background on iOS. |
 | Failing relays | Skipped for two minutes after ten refusals in a row, then tried again. |
 
-Requests that need review still time out until the review screen lands (#27), so this run covers
-pairing, reconnecting, `get_public_key` and `switch_relays`. Add signing to
-the matrix when #27 ships.
+Requests that need review are shown on the Approval screen (#27), so the matrix covers signing as
+well as pairing, reconnecting, `get_public_key` and `switch_relays`. On an iPhone, start with the
+shorter TestFlight script, [ios-testflight-checks.md](ios-testflight-checks.md), and use this page
+for the full matrix.
 
 ## Set Up
 
@@ -95,6 +96,10 @@ Run each check with each client, and record pass, fail or not supported.
     message, built from a client's `nostrconnect://` URI. Symudol opens on the approval, and the
     client accepts the connection. A malformed link, such as one with a query string, shows "This
     nostrconnect:// link isn't valid." and opens nothing.
+13. **Sign a note.** With a session from check 1 or 2 and Symudol open, post a note from the
+    client. Symudol shows the Approval Request; leave **Just once** selected and tap
+    **Sign event**. The note appears in the client. Post another and tap **Reject**: the client
+    reports the refusal and publishes nothing.
 
 ## Latest Run
 
@@ -117,3 +122,4 @@ Not yet run for the #30 changes.
 | 10. Client scans Symudol's code | | |
 | 11. Tap a link | | |
 | 12. Tap a Universal Link (iPhone) | | |
+| 13. Sign a note | | |

@@ -6,8 +6,9 @@
 # - bootstrap: run once. fastlane match creates the Apple Distribution certificate and the App Store
 #   profile and stores them, encrypted, in diogel-io/symudol-ios-signing. Only this run gets a token
 #   that can write to that repository.
-# - otherwise: build a signed release and upload it to TestFlight with no testers, so nobody can
-#   install it until testers are added by hand (#56).
+# - otherwise: build a signed release and upload it to internal TestFlight. The upload names no
+#   testers; the "Symudol internal" group gets each build by automatic distribution
+#   (documentation/releasing.md, "Internal testers").
 #
 # The secrets live in the ios-testflight environment, which only master can deploy to, so a run
 # started from any other branch gets none of them.
