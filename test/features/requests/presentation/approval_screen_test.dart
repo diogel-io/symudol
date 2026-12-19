@@ -333,6 +333,48 @@ void main() {
       expect(find.textContaining('Exercise caution'), findsOneWidget);
     });
 
+    testWidgets('the buttons sit above the home indicator (#58)', (
+      tester,
+    ) async {
+      tester.view.padding = const FakeViewPadding(bottom: 102);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 102);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await requestController.acceptRequest(
+        SigningRequest(
+          id: 'req1',
+          provenance: const RequestProvenance(
+            sourceDisplayName: 'App',
+            trustStatus: RequestTrustStatus.knownTrusted,
+          ),
+          actionType: SigningActionType.signEvent,
+          eventKind: 1,
+          eventPayload: {'content': 'test'},
+          targetIdentityPublicKey: 'pubkey',
+          targetIdentityLocalId: 'localId',
+          createdAt: DateTime.now(),
+          status: SigningRequestStatus.pending,
+        ),
+      );
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pump();
+
+      final screenBottom =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final inset = 102 / tester.view.devicePixelRatio;
+      final buttons = find.byWidgetPredicate((w) => w is ButtonStyleButton);
+      expect(find.text('Reject'), findsOneWidget);
+      expect(buttons, findsAtLeast(2));
+      for (final button in buttons.evaluate()) {
+        expect(
+          tester.getRect(find.byWidget(button.widget)).bottom,
+          lessThanOrEqualTo(screenBottom - inset),
+          reason: 'a button is under the home indicator',
+        );
+      }
+    });
+
     testWidgets('rejecting a request clears it from view', (tester) async {
       final request = SigningRequest(
         id: 'req1',
