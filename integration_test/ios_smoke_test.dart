@@ -96,9 +96,20 @@ void main() {
 
       // Generate a bunker:// token (#56): Settings, Remote Signer, New
       // connection, Generate. The token's QR code and text must show.
+      // Unlocking returns to the first tab: open Settings again, from the top.
+      if (find.byIcon(Icons.settings_outlined).evaluate().isNotEmpty) {
+        await tester.tap(find.byIcon(Icons.settings_outlined));
+      }
+      await _pumpUntil(tester, find.byIcon(Icons.settings));
+      await tester.fling(
+        find.byType(Scrollable).first,
+        const Offset(0, 3000),
+        3000,
+      );
+      await tester.pump(const Duration(seconds: 1));
       await tester.scrollUntilVisible(
         find.text('Remote Signer (NIP-46)'),
-        -200,
+        200,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text('Remote Signer (NIP-46)'));
