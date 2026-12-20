@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:symudol/app/route_pop.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
+import 'package:symudol/theme/tokens.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
@@ -84,8 +85,7 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+              child: _ScrollWithBar(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -157,9 +157,9 @@ class _ClientInfoSection extends StatelessWidget {
       children: [
         Text(
           'Requesting client',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
         Row(
@@ -171,10 +171,7 @@ class _ClientInfoSection extends StatelessWidget {
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(
-                Icons.lan_outlined,
-                color: Theme.of(context).colorScheme.outline,
-              ),
+              child: Icon(Icons.lan_outlined, color: DiogelColors.textTertiary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -200,9 +197,9 @@ class _ClientInfoSection extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Client pubkey: ${_shortPubkey(session.clientPubkey)}',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: DiogelColors.textSecondary),
         ),
       ],
     );
@@ -226,9 +223,9 @@ class _RelaysSection extends StatelessWidget {
       children: [
         Text(
           'Relays (${session.relays.length})',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
         for (final relay in session.relays)
@@ -239,7 +236,7 @@ class _RelaysSection extends StatelessWidget {
                 Icon(
                   Icons.cell_tower,
                   size: 14,
-                  color: Theme.of(context).colorScheme.outline,
+                  color: DiogelColors.textTertiary,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -269,9 +266,9 @@ class _PermissionsSection extends StatelessWidget {
       children: [
         Text(
           'Requested permissions',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
         for (final scope in scopes)
@@ -284,7 +281,7 @@ class _PermissionsSection extends StatelessWidget {
                   size: 14,
                   color: scope.isSensitive
                       ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.outline,
+                      : DiogelColors.textTertiary,
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -366,6 +363,39 @@ class _ActionBarState extends State<_ActionBar> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The approval's scrolling area, with its scrollbar always showing, so a
+/// list cut off at the edge visibly continues (#192).
+class _ScrollWithBar extends StatefulWidget {
+  final Widget child;
+  const _ScrollWithBar({required this.child});
+
+  @override
+  State<_ScrollWithBar> createState() => _ScrollWithBarState();
+}
+
+class _ScrollWithBarState extends State<_ScrollWithBar> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _controller,
+        padding: const EdgeInsets.all(24),
+        child: widget.child,
       ),
     );
   }
