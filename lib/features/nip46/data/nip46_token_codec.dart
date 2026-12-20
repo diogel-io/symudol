@@ -31,16 +31,23 @@ class Nip46TokenCodec {
   /// The host of Symudol's pairing Universal Link (#55).
   static final universalLinkHost = Uri.parse('https://diogel.io/').host;
 
+  /// The URL scheme a client detects Symudol by and opens it with (#190).
+  static const appScheme = 'symudol';
+
   /// Turns a pairing link from another app into a nostrconnect:// URI (#55).
   ///
   /// A `nostrconnect:` link is returned as it is. The Universal Link
   /// `https://diogel.io/connect/<client-pubkey>#<params>` becomes
   /// `nostrconnect://<client-pubkey>?<params>`. Its parameters are in the
   /// fragment, which a browser never sends, so diogel.io never receives the
-  /// client's secret. Anything else, including a Universal Link with a query
-  /// string, is refused. [parseNostrconnect] checks the result.
+  /// client's secret. `symudol://connect?uri=<encoded nostrconnect URI>`
+  /// becomes the URI it carries (#190). Anything else, including a Universal
+  /// Link with a query string, is refused. [parseNostrconnect] checks the
+  /// result.
   static String linkToNostrconnect(String link) {
-    if (link.toLowerCase().startsWith('nostrconnect:')) return link;
+    final lower = link.toLowerCase();
+    if (lower.startsWith('nostrconnect:')) return link;
+    if (lower.startsWith('$appScheme:')) return _appLinkToNostrconnect(link);
 
     const invalid = Nip46TokenParseException('Not a pairing link');
     final Uri uri;
@@ -75,6 +82,43 @@ class Nip46TokenCodec {
       throw invalid;
     }
     return 'nostrconnect://${segments.last}?${link.substring(hash + 1)}';
+  }
+
+  /// `symudol://connect?uri=<encoded nostrconnect URI>`, the form Clave's
+  /// `clave://connect?uri=` uses (#190). Only that host, with no port, user,
+  /// path or fragment, and `uri` as its one parameter, given once.
+  static String _appLinkToNostrconnect(String link) {
+    const invalid = Nip46TokenParseException('Not a pairing link');
+    final Uri uri;
+    try {
+      uri = Uri.parse(link);
+    } on FormatException {
+      throw invalid;
+    }
+    if (uri.scheme != appScheme ||
+        !link.contains('://') ||
+        uri.host != 'connect' ||
+        uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasFragment) {
+      throw invalid;
+    }
+    final Map<String, List<String>> params;
+    try {
+      params = uri.queryParametersAll;
+    } on ArgumentError {
+      throw invalid;
+    } on FormatException {
+      throw invalid;
+    }
+    final values = params['uri'];
+    if (params.length != 1 || values == null || values.length != 1) {
+      throw invalid;
+    }
+    final carried = values.single;
+    if (!carried.toLowerCase().startsWith('nostrconnect://')) throw invalid;
+    return carried;
   }
 
   /// Parses a client's nostrconnect:// URI. Its relays must be `wss://`, or

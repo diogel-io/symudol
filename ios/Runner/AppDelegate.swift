@@ -97,8 +97,10 @@ import UIKit
   }
 }
 
-/// Pairing links from other apps (#55): a `nostrconnect:` link, or the
-/// Universal Link `https://diogel.io/connect/<client-pubkey>#<params>`.
+/// Pairing links from other apps (#55): a `nostrconnect:` link, the
+/// Universal Link `https://diogel.io/connect/<client-pubkey>#<params>`, or
+/// `symudol://connect?uri=<nostrconnect URI>` (#190). The `symudol` scheme
+/// is also how a client detects Symudol, with `canOpenURL`.
 ///
 /// It answers the `io.diogel.symudol/nip46_links` channel as Android's
 /// `Nip46Links.kt` does (#31): the latest link is kept in memory, handed to
@@ -137,13 +139,21 @@ final class Nip46LinkReceiver: NSObject, FlutterSceneLifeCycleDelegate {
     registrar.addSceneDelegate(self)
   }
 
-  /// Only a `nostrconnect:` link, or an `https://diogel.io/connect/` one
-  /// with no port or user. The same rules as
-  /// `Nip46TokenCodec.linkToNostrconnect`, which checks the rest.
+  /// Only a `nostrconnect:` link, an `https://diogel.io/connect/` one with
+  /// no port or user, or `symudol://connect` with a query, no port or user
+  /// and no path (#190). Any other `symudol://` URL only opens Symudol. The
+  /// same rules as `Nip46TokenCodec.linkToNostrconnect`, which checks the
+  /// rest.
   static func accepts(_ url: URL) -> Bool {
     switch url.scheme?.lowercased() {
     case "nostrconnect":
       return true
+    case "symudol":
+      return url.host?.lowercased() == "connect"
+        && url.port == nil
+        && url.user == nil
+        && (url.path.isEmpty || url.path == "/")
+        && url.query != nil
     case "https":
       return url.host?.lowercased() == "diogel.io"
         && url.port == nil
@@ -188,7 +198,7 @@ final class Nip46LinkReceiver: NSObject, FlutterSceneLifeCycleDelegate {
     return false
   }
 
-  /// A `nostrconnect:` link opened while Symudol is running.
+  /// A `nostrconnect:` or `symudol:` link opened while Symudol is running.
   @objc(scene:openURLContexts:)
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) -> Bool {
     var handled = false

@@ -271,4 +271,70 @@ void main() {
       });
     }
   });
+
+  group('linkToNostrconnect, symudol:// (#190)', () {
+    const nostrconnect =
+        'nostrconnect://$validPubkey?relay=wss%3A%2F%2Frelay.example.com&secret=s1&name=Client';
+    final encoded = Uri.encodeComponent(nostrconnect);
+
+    test('turns symudol://connect into the nostrconnect:// URI it carries', () {
+      final uri = Nip46TokenCodec.linkToNostrconnect(
+        'symudol://connect?uri=$encoded',
+      );
+
+      expect(uri, nostrconnect);
+      final token = Nip46TokenCodec.parseNostrconnect(uri);
+      expect(token.clientPubkey, validPubkey);
+      expect(token.relays, ['wss://relay.example.com']);
+      expect(token.secret, 's1');
+    });
+
+    test('accepts a trailing slash and any case in the scheme and host', () {
+      for (final link in [
+        'symudol://connect/?uri=$encoded',
+        'SYMUDOL://CONNECT?uri=$encoded',
+      ]) {
+        expect(Nip46TokenCodec.linkToNostrconnect(link), nostrconnect);
+      }
+    });
+
+    for (final (name, link) in [
+      ('no query', 'symudol://connect'),
+      ('the bare scheme', 'symudol://'),
+      ('another host', 'symudol://pair?uri=$encoded'),
+      ('a path', 'symudol://connect/x?uri=$encoded'),
+      ('a port', 'symudol://connect:1?uri=$encoded'),
+      ('a user', 'symudol://user@connect?uri=$encoded'),
+      ('no authority', 'symudol:connect?uri=$encoded'),
+      ('a fragment', 'symudol://connect?uri=$encoded#x'),
+      ('an empty uri', 'symudol://connect?uri='),
+      ('no uri', 'symudol://connect?url=$encoded'),
+      ('two uri values', 'symudol://connect?uri=$encoded&uri=$encoded'),
+      ('another parameter', 'symudol://connect?uri=$encoded&secret=s1'),
+      (
+        'an unencoded uri, whose parameters split off',
+        'symudol://connect?uri=$nostrconnect',
+      ),
+      (
+        'a bunker uri',
+        'symudol://connect?uri=${Uri.encodeComponent('bunker://$validPubkey?relay=wss%3A%2F%2Fr&secret=s')}',
+      ),
+      (
+        'a nested symudol uri',
+        'symudol://connect?uri=${Uri.encodeComponent('symudol://connect?uri=$encoded')}',
+      ),
+      (
+        'a Universal Link uri',
+        'symudol://connect?uri=${Uri.encodeComponent('https://diogel.io/connect/$validPubkey#secret=s1')}',
+      ),
+      ('a malformed escape', 'symudol://connect?uri=%zz'),
+    ]) {
+      test('refuses a link with $name', () {
+        expect(
+          () => Nip46TokenCodec.linkToNostrconnect(link),
+          throwsA(isA<Nip46TokenParseException>()),
+        );
+      });
+    }
+  });
 }
