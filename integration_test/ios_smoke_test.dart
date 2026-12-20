@@ -19,6 +19,7 @@ import 'package:symudol/app/app.dart';
 import 'package:symudol/features/accounts/presentation/widgets/create_identity_dialog.dart';
 import 'package:symudol/features/accounts/presentation/widgets/identity_tile.dart';
 import 'package:symudol/features/navigation/presentation/main_navigation_screen.dart';
+import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
 import 'package:symudol/features/unlock/presentation/unlock_vault_screen.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/data/install_marker.dart';
@@ -91,6 +92,35 @@ void main() {
       final unlocked = container.read(vaultControllerProvider).activeIdentity;
       expect(unlocked?.publicKey, identity.publicKey);
       expect(unlocked?.displayName, _name);
+      expect(tester.takeException(), isNull);
+
+      // Generate a bunker:// token (#56): Settings, Remote Signer, New
+      // connection, Generate. The token's QR code and text must show.
+      // Unlocking returns to the first tab: open Settings again, from the top.
+      if (find.byIcon(Icons.settings_outlined).evaluate().isNotEmpty) {
+        await tester.tap(find.byIcon(Icons.settings_outlined));
+      }
+      await _pumpUntil(tester, find.byIcon(Icons.settings));
+      await tester.fling(
+        find.byType(Scrollable).first,
+        const Offset(0, 3000),
+        3000,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.scrollUntilVisible(
+        find.text('Remote Signer (NIP-46)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Remote Signer (NIP-46)'));
+      await _pumpUntil(tester, find.byType(Nip46ConnectionsScreen));
+      // Let the page finish sliding in before tapping its app bar.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byTooltip('New connection'));
+      await _pumpUntil(tester, find.text('Generate bunker:// token'));
+      await tester.tap(find.text('Generate bunker:// token'));
+      await _pumpUntil(tester, find.byKey(const Key('nip46BunkerQrCode')));
+      expect(find.textContaining('bunker://'), findsWidgets);
       expect(tester.takeException(), isNull);
 
       // A reinstall (#51): the app's container is new, so the install marker
