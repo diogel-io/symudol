@@ -116,4 +116,13 @@ jobs:
       # job ending as cancelled.
       - name: Run the iOS smoke test
         timeout-minutes: 25
-        run: flutter test integration_test/ios_smoke_test.dart -d "$SIMULATOR_UDID"
+        run: timeout 18m flutter test integration_test/ios_smoke_test.dart -d "$SIMULATOR_UDID"
+
+      # Diagnostic only (#56 white screen): the app's log and any crash report, even after a timeout.
+      - name: Dump the simulator's app log
+        if: always()
+        run: |
+          xcrun simctl spawn "$SIMULATOR_UDID" log show --last 40m --style compact \
+            --predicate 'process == "Runner"' | grep -vE 'com.apple.(network|CFNetwork|runningboard)' | tail -400 || true
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -20 || true
+          for f in ~/Library/Logs/DiagnosticReports/Runner*; do [ -f "$f" ] && head -120 "$f"; done || true
