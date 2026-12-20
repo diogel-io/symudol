@@ -191,7 +191,7 @@ void main() {
       await handler().start();
 
       expect(approvalsOpened, 0);
-      expect(messages.single, 'This nostrconnect:// link isn’t valid.');
+      expect(messages.single, 'This pairing link isn’t valid.');
       expect(messages.single, isNot(contains('top-secret')));
     });
 
@@ -238,7 +238,30 @@ void main() {
 
       expect(imported, isEmpty);
       expect(approvalsOpened, 0);
-      expect(messages.single, 'This nostrconnect:// link isn’t valid.');
+      expect(messages.single, 'This pairing link isn’t valid.');
+      expect(messages.single, isNot(contains('top-secret')));
+    });
+  });
+
+  group('symudol:// links (#190)', () {
+    test('reach the import as the nostrconnect:// URI they carry', () async {
+      links.pending = 'symudol://connect?uri=${Uri.encodeComponent(_link)}';
+
+      await handler().start();
+
+      expect(imported, [_link]);
+      expect(approvalsOpened, 1);
+    });
+
+    test('a malformed one is refused without importing', () async {
+      links.pending =
+          'symudol://connect?uri=${Uri.encodeComponent(_link)}&secret=top-secret';
+
+      await handler().start();
+
+      expect(imported, isEmpty);
+      expect(approvalsOpened, 0);
+      expect(messages.single, 'This pairing link isn’t valid.');
       expect(messages.single, isNot(contains('top-secret')));
     });
   });

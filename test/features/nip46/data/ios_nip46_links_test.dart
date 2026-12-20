@@ -23,6 +23,27 @@ void main() {
       expect(urlTypes, contains('<string>nostrconnect</string>'));
     });
 
+    test('registers the symudol URL scheme, for clients to detect (#190)', () {
+      final urlTypes = RegExp(
+        r'<key>CFBundleURLTypes</key>\s*<array>[\s\S]*?</array>\s*</dict>\s*</array>',
+      ).stringMatch(plist);
+
+      expect(urlTypes, isNotNull);
+      expect(urlTypes, contains('<string>symudol</string>'));
+    });
+
+    test('the Swift receiver accepts symudol://connect only', () {
+      final appDelegate = File(
+        'ios/Runner/AppDelegate.swift',
+      ).readAsStringSync();
+
+      expect(appDelegate, contains('case "symudol":'));
+      expect(
+        appDelegate,
+        contains('return url.host?.lowercased() == "connect"'),
+      );
+    });
+
     test("turns off Flutter's deep linking, so a link is never a route", () {
       expect(
         plist,
