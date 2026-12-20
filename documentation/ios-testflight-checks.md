@@ -46,6 +46,7 @@ with the build number, iPhone model and iOS version.
    "log in with a remote signer" (or bunker) and paste the token with **Copy**, or scan its QR
    code. Symudol shows **Remote Signer Request**; tap **Approve**. The client shows the throwaway
    account's profile. If the client asks for the public key, approve **Share public key**.
+   If a dark red box appears instead, naming an error, take a screenshot of it and record it.
 5. **Sign while open.** With Symudol open, post a note from the client. Symudol shows
    **Approval Request** for a Text note; leave **Just once** selected and tap **Sign event**. The
    note appears in the client. Post a second note and tap **Reject**: the client reports that the
@@ -70,6 +71,11 @@ with the build number, iPhone model and iOS version.
    Build `https://diogel.io/connect/<client-pubkey>#<params>` from a client's `nostrconnect://`
    URI, as [nip46-client-interop.md](nip46-client-interop.md) check 12 describes, and tap it in
    Notes. Symudol opens on the approval.
+10. **`symudol://` link** (diogel-io/symudol#190). On a computer, percent-encode a client's
+    `nostrconnect://` URI as one value (for example with `encodeURIComponent`), and send yourself
+    `symudol://connect?uri=<encoded URI>`. Open it on the iPhone, in Safari's address bar or
+    from Notes. Symudol opens on the approval; approve, and the client accepts the connection.
+    Then open `symudol://` and `symudol://other`: each only opens Symudol.
 
 When you finish, revoke the sessions in **Remote Signer (NIP-46)**, and log out of the client.
 
@@ -97,3 +103,4 @@ Not yet run.
 | 7. Foreground only | | |
 | 8. Lock, restart and cover | | |
 | 9. Universal Link | | |
+| 10. `symudol://` link | | |

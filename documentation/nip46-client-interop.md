@@ -95,7 +95,10 @@ Run each check with each client, and record pass, fail or not supported.
     (diogel-io/website#15), tap `https://diogel.io/connect/<client-pubkey>#<params>` in a note or
     message, built from a client's `nostrconnect://` URI. Symudol opens on the approval, and the
     client accepts the connection. A malformed link, such as one with a query string, shows "This
-    nostrconnect:// link isn't valid." and opens nothing.
+    pairing link isn't valid." and opens nothing. Then, in Safari, open
+    `symudol://connect?uri=<the client's percent-encoded nostrconnect:// URI>` (#190): the same
+    approval opens. `symudol://` alone only opens Symudol. Client developers can follow
+    [iOS Client Integration](ios-client-integration.md).
 13. **Sign a note.** With a session from check 1 or 2 and Symudol open, post a note from the
     client. Symudol shows the Approval Request; leave **Just once** selected and tap
     **Sign event**. The note appears in the client. Post another and tap **Reject**: the client

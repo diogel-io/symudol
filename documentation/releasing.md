@@ -334,8 +334,9 @@ Connect app record are recorded in the workspace, `10-products/symudol/releases/
   (`match AppStore io.diogel.symudol`) in the private repository
   [diogel-io/symudol-ios-signing](https://github.com/diogel-io/symudol-ios-signing), branch `main`,
   encrypted with `MATCH_PASSWORD`. A run imports them into a temporary keychain on the runner.
-- **The `symudol-ios-signing` GitHub App** (App ID 6237438) is installed on that repository only.
-  The organisation has deploy keys turned off. Each run gets an installation token from
+- **The `symudol-ios-signing` GitHub App** (App ID 6237438, Client ID `Iv23li4Uqll9jC3Hb3WB`) is
+  installed on that repository only. The workflow names the App by its Client ID, which is not a
+  secret. The organisation has deploy keys turned off. Each run gets an installation token from
   `actions/create-github-app-token` that lasts an hour, reaches only the signing repository, and
   can write only on a bootstrap run.
 - **Signing settings.** The committed Xcode project keeps automatic signing for local work. The
@@ -355,7 +356,6 @@ Repository admins can bypass that rule, which is GitHub's default.
 | `ASC_KEY_ID` | The App Store Connect API key's Key ID |
 | `ASC_ISSUER_ID` | The team's Issuer ID |
 | `ASC_KEY_P8_BASE64` | The API key's `.p8` file, base64-encoded (`base64 -w0 AuthKey_<id>.p8`). Decoded to a job-local file the runner deletes on every outcome |
-| `MATCH_APP_ID` | The `symudol-ios-signing` GitHub App's App ID |
 | `MATCH_APP_PRIVATE_KEY` | The App's private key (`.pem`) |
 | `MATCH_PASSWORD` | The passphrase match encrypts the signing repository with |
 
@@ -371,7 +371,7 @@ Done once, by hand, before the first build:
    permission **Contents: Read and write**, installable only on this account. Generate its private
    key, and install it on `symudol-ios-signing` only.
 3. Create the `ios-testflight` environment with a deployment branch rule for `master`, and add the
-   six secrets above.
+   five secrets above.
 4. Run the workflow from `master` with **bootstrap** ticked:
 
    ```bash
