@@ -5,6 +5,7 @@ import 'package:symudol/features/nip46/presentation/nip46_connect_approval_scree
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
+import 'package:symudol/theme/tokens.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 import 'package:flutter/material.dart';
@@ -96,9 +97,10 @@ void main() {
   group('requested permissions (#28)', () {
     Future<_RecordingController> pumpRequest(
       WidgetTester tester,
-      String perms,
-    ) async {
-      tester.view.physicalSize = const Size(1080, 2400);
+      String perms, {
+      Size size = const Size(1080, 2400),
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       final controller = _RecordingController(
@@ -128,7 +130,7 @@ void main() {
       );
 
       expect(find.text('Requested permissions'), findsOneWidget);
-      expect(find.text('Sign kind 1'), findsOneWidget);
+      expect(find.text('Sign: Text note (kind 1)'), findsOneWidget);
       expect(
         find.text(
           'Sign any event kind (reviewed every time, never remembered)',
@@ -157,6 +159,47 @@ void main() {
       await tester.pump();
 
       expect(controller.approvedWith, [ApprovalTimeframe.justOnce]);
+      await controller.rejectConnection();
+    });
+
+    // A list cut off at the bottom edge shows it continues (#192).
+    testWidgets(
+      'always shows the scrollbar, and the last one scrolls into view',
+      (tester) async {
+        final controller = await pumpRequest(
+          tester,
+          'sign_event:0,sign_event:1,sign_event:3,sign_event:7,sign_event:1111,'
+          'nip44_encrypt,nip44_decrypt,nip04_encrypt',
+          size: const Size(390, 700),
+        );
+
+        final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+        expect(scrollbar.thumbVisibility, isTrue);
+
+        // The last permission starts below the edge.
+        expect(find.text('NIP-04 encrypt').hitTestable(), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('NIP-04 encrypt'),
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('NIP-04 encrypt').hitTestable(), findsOneWidget);
+        await controller.rejectConnection();
+      },
+    );
+
+    // Readable on the dark background: WCAG AA, 4.5:1 (#192).
+    testWidgets('draws the section headings in the secondary text colour', (
+      tester,
+    ) async {
+      final controller = await pumpRequest(tester, 'sign_event:1');
+
+      for (final heading in ['Requesting client', 'Requested permissions']) {
+        final text = tester.widget<Text>(find.text(heading));
+        expect(text.style?.color, DiogelColors.textSecondary, reason: heading);
+      }
+      final relays = tester.widget<Text>(find.textContaining('Relays ('));
+      expect(relays.style?.color, DiogelColors.textSecondary);
       await controller.rejectConnection();
     });
   });

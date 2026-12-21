@@ -1,3 +1,5 @@
+import '../../requests/domain/nostr_event_kind_registry.dart';
+
 sealed class Nip46PermissionScope {
   const Nip46PermissionScope();
 
@@ -71,8 +73,15 @@ final class Nip46SignEventScope extends Nip46PermissionScope {
   @override
   String get wire => kind == null ? 'sign_event' : 'sign_event:$kind';
 
+  /// Names the kind from the event-kind registry when it's there, such as
+  /// "Sign: Text note (kind 1)" (#192); otherwise its number alone.
   @override
-  String get label => kind == null ? 'Sign any event kind' : 'Sign kind $kind';
+  String get label {
+    final k = kind;
+    if (k == null) return 'Sign any event kind';
+    final entry = registryEntry(k);
+    return entry == null ? 'Sign kind $k' : 'Sign: ${entry.label} (kind $k)';
+  }
 
   @override
   bool get isBroad => kind == null;
@@ -206,10 +215,12 @@ extension Nip46PermissionScopeMatching on Nip46PermissionScope {
       return grantKind == null || grantKind == requested.kind;
     }
     // NIP-04/NIP-44 decrypt grants satisfy decrypt_zap_event (same cross-scope rule as NIP-55).
-    if (this is Nip46Nip04DecryptScope && requested is Nip46DecryptZapEventScope) {
+    if (this is Nip46Nip04DecryptScope &&
+        requested is Nip46DecryptZapEventScope) {
       return true;
     }
-    if (this is Nip46Nip44DecryptScope && requested is Nip46DecryptZapEventScope) {
+    if (this is Nip46Nip44DecryptScope &&
+        requested is Nip46DecryptZapEventScope) {
       return true;
     }
     return runtimeType == requested.runtimeType;
