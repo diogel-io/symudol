@@ -7,12 +7,14 @@ import '../../nip46/application/nip46_feature.dart';
 import '../../nip46/presentation/nip46_connections_screen.dart';
 import '../../nip55/application/nip55_feature.dart';
 import '../../nip55/presentation/trusted_apps_screen.dart';
+import '../../vault/application/kdf_benchmark.dart';
 import '../../vault/application/vault_providers.dart';
 import '../../vault/domain/biometric_unlock_status.dart';
 import '../../vault/domain/biometric_vault.dart';
 import '../../vault/presentation/biometric_wording.dart';
 import '../../vault/presentation/vault_failure_messages.dart';
 import 'change_pin_screen.dart';
+import 'kdf_benchmark_screen.dart';
 import 'privacy_policy_link.dart';
 import 'profile_network_screen.dart';
 import 'widgets/biometric_pin_dialog.dart';
@@ -285,6 +287,28 @@ class SettingsScreen extends ConsumerWidget {
             isDestructive: true,
             onTap: () => confirmAndWipeVault(context, ref),
           ),
+          // Only in builds made with SYMUDOL_KDF_BENCHMARK, for measuring
+          // unlock cost on an iPhone (#57).
+          if (ref.watch(kdfBenchmarkEnabledProvider)) ...[
+            const SizedBox(height: DiogelSpacing.space6),
+            Text(
+              'DIAGNOSTICS',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: DiogelColors.textTertiary,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: DiogelSpacing.space2),
+            SettingsTile(
+              key: const Key('kdfBenchmarkTile'),
+              icon: Icons.speed_outlined,
+              title: 'Measure unlock speed',
+              subtitle: 'Time the PIN key derivation on this phone',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const KdfBenchmarkScreen()),
+              ),
+            ),
+          ],
         ],
       ),
     );

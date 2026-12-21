@@ -7,7 +7,8 @@
 #   profile and stores them, encrypted, in diogel-io/symudol-ios-signing. Only this run gets a token
 #   that can write to that repository.
 # - otherwise: build a signed release and upload it to TestFlight with no testers, so nobody can
-#   install it until testers are added by hand (#56).
+#   install it until testers are added by hand (#56). With kdf_benchmark, the build also has the
+#   "Measure unlock speed" screen (#57); such a build is for measuring only.
 #
 # The secrets live in the ios-testflight environment, which only master can deploy to, so a run
 # started from any other branch gets none of them.
@@ -19,6 +20,11 @@ on:
       bootstrap:
         description: First-time signing setup only (creates the certificate and profile; builds nothing)
         required: true
+        type: boolean
+        default: false
+      kdf_benchmark:
+        description: Measuring build with the "Measure unlock speed" screen (#57); never submit it to the App Store
+        required: false
         type: boolean
         default: false
 
@@ -79,6 +85,7 @@ jobs:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           SIGNING_TOKEN: ${{ steps.signing-token.outputs.token }}
           LANE: ${{ inputs.bootstrap && 'signing_bootstrap' || 'beta' }}
+          KDF_BENCHMARK: ${{ inputs.kdf_benchmark && 'true' || 'false' }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
           FASTLANE_HIDE_CHANGELOG: '1'
         run: |
