@@ -176,14 +176,21 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
     BuildContext context,
     Nip46Session session,
   ) {
+    // A bunker session has no client key until its client connects.
+    final name = session.clientName ??
+        (session.clientPubkey.isNotEmpty
+            ? '${session.clientPubkey.substring(0, 8)}…'
+            : null);
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Revoke connection?'),
         content: Text(
-          'Revoke the remote signer connection for '
-          '"${session.clientName ?? session.clientPubkey.substring(0, 8)}…"? '
-          'This client will no longer be able to request signing.',
+          name == null
+              ? 'Revoke this pending connection? Its bunker:// token will stop '
+                  'working.'
+              : 'Revoke the remote signer connection for "$name"? '
+                  'This client will no longer be able to request signing.',
         ),
         actions: [
           TextButton(

@@ -188,6 +188,27 @@ void main() {
       expect(find.byKey(const Key('nip46ReviewRequest')), findsNothing);
     });
 
+    testWidgets('a bunker session awaiting its client can be revoked', (
+      tester,
+    ) async {
+      final controller = _buildController();
+      await controller.initiateBunkerSession();
+
+      await tester.pumpWidget(_buildSubject(controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Revoke connection?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(controller.state.sessions, isEmpty);
+      expect(find.text('No remote signer connections'), findsOneWidget);
+    });
+
     testWidgets('system Back keeps it pending, and Review request reopens it', (
       tester,
     ) async {
