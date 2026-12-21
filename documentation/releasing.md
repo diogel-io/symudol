@@ -407,6 +407,23 @@ Done once, by hand, before the first build:
 in App Store Connect until someone answers the encryption question. Answer it by hand for each
 build until #64 is decided.
 
+### Measuring build (#57)
+
+A run with **kdf_benchmark** ticked builds a measuring build: it adds Settings → Diagnostics →
+**Measure unlock speed**, which times the PIN's Argon2id at each setting
+`documentation/pin-protection.md` names.
+
+```bash
+gh workflow run ios-testflight.yml --repo diogel-io/symudol --ref master -f kdf_benchmark=true
+```
+
+The screen uses a dummy PIN and touches no vault or key, but it is a diagnostic, not a feature.
+
+- Record the build number. The run's log ends "is a measuring build".
+- **Never submit a measuring build to the App Store.** Choose an ordinary build, one made without
+  kdf_benchmark, for review.
+- Expire the measuring build in App Store Connect once its figures are recorded.
+
 ## Google Play listing
 
 The store listing lives in `fastlane/metadata/android/en-GB/`, in the layout Google Play tooling
