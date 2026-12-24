@@ -77,6 +77,16 @@ void main() {
       expect(find.text('Revoke'), findsOneWidget);
     });
 
+    testWidgets('the revoke dialog names a connected client', (tester) async {
+      final session = _session(clientName: 'Amethyst');
+      await tester.pumpWidget(_buildSubject(_buildController(sessions: [session])));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('connection for "Amethyst"?'), findsOneWidget);
+    });
+
     testWidgets('offers the background switch with a session', (tester) async {
       final session = _session(clientName: 'Amethyst');
       await tester.pumpWidget(_buildSubject(_buildController(sessions: [session])));
@@ -186,6 +196,32 @@ void main() {
 
       expect(find.text('Awaiting connection…'), findsOneWidget);
       expect(find.byKey(const Key('nip46ReviewRequest')), findsNothing);
+    });
+
+    testWidgets('a bunker session awaiting its client can be revoked', (
+      tester,
+    ) async {
+      final controller = _buildController();
+      await controller.initiateBunkerSession();
+      expect(controller.state.sessions.single.clientPubkey, isEmpty);
+
+      await tester.pumpWidget(_buildSubject(controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Revoke connection?'), findsOneWidget);
+      expect(
+        find.textContaining('Revoke this pending connection?'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(controller.state.sessions, isEmpty);
+      expect(find.text('No remote signer connections'), findsOneWidget);
     });
 
     testWidgets('system Back keeps it pending, and Review request reopens it', (
