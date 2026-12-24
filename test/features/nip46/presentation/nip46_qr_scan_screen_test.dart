@@ -68,7 +68,7 @@ void main() {
       await open(tester);
 
       scan('https://example.com');
-      scan('bunker://abc?secret=x');
+      scan(' BUNKER://abc?secret=x');
       await tester.pumpAndSettle();
 
       expect(find.byType(Nip46QrScanScreen), findsOneWidget);
@@ -90,25 +90,32 @@ void main() {
       expect(reader.tryHarder, isTrue);
       expect(reader.tryInverted, isTrue);
       expect(reader.tryDownscale, isTrue);
+      expect(reader.scanDelay, const Duration(milliseconds: 250));
     });
 
-    for (final (platform, settings) in [
-      (TargetPlatform.android, 'Android settings'),
-      (TargetPlatform.iOS, 'iPhone Settings'),
-    ]) {
-      testWidgets('says where to allow the camera on ${platform.name}', (
-        tester,
-      ) async {
-        debugDefaultTargetPlatformOverride = platform;
+    // The variant resets the platform even when the test fails.
+    testWidgets(
+      'says where to allow the camera',
+      (tester) async {
         await open(tester);
 
         cameraFails();
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('nip46ScanCameraError')), findsOneWidget);
-        expect(find.textContaining(settings), findsOneWidget);
-        debugDefaultTargetPlatformOverride = null;
-      });
-    }
+        expect(
+          find.textContaining(
+            defaultTargetPlatform == TargetPlatform.iOS
+                ? 'iPhone Settings'
+                : 'Android settings',
+          ),
+          findsOneWidget,
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
   });
 }
