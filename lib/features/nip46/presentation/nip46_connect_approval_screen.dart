@@ -8,6 +8,8 @@ import 'package:symudol/theme/tokens.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'nip46_identity.dart';
 
 // The open approval, so a link and the Connections screen don't both push
 // it (#31).
@@ -92,6 +94,8 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
                     _metadataWarningBanner(context),
                     const SizedBox(height: 20),
                     _ClientInfoSection(session: session),
+                    const SizedBox(height: 20),
+                    const _IdentitySection(),
                     const SizedBox(height: 20),
                     _RelaysSection(session: session),
                     if (session.requestedScopes.isNotEmpty) ...[
@@ -209,6 +213,44 @@ class _ClientInfoSection extends StatelessWidget {
     if (pubkey.isEmpty) return 'unknown';
     if (pubkey.length <= 12) return pubkey;
     return '${pubkey.substring(0, 6)}…${pubkey.substring(pubkey.length - 6)}';
+  }
+}
+
+/// The identity the connection will be kept to: the selected one.
+class _IdentitySection extends ConsumerWidget {
+  const _IdentitySection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vault = ref.watch(vaultControllerProvider);
+    final active = vault.activeIdentity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Connects as',
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          active == null
+              ? 'No identity selected'
+              : nip46IdentityLabel(active.publicKey, vault.identities),
+          key: const Key('nip46ConnectIdentity'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'This connection stays with this identity. To use another one, '
+          'reject this, select the other in Accounts and connect again.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: DiogelColors.textSecondary),
+        ),
+      ],
+    );
   }
 }
 

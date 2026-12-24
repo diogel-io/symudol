@@ -578,6 +578,38 @@ void main() {
       expect(find.text('Remote Signer (NIP-46)').hitTestable(), findsOneWidget);
     });
 
+    // The connection stays with the identity it was approved with.
+    testWidgets('while another identity is selected is refused, and says '
+        'which to select', (tester) async {
+      final container = await pumpUnlockedApp(tester);
+      await connectClient(tester, container);
+      final before = responses(container).length;
+      final vault = container.read(vaultControllerProvider.notifier);
+      await vault.createIdentity(displayName: 'Other');
+      final other = container
+          .read(vaultControllerProvider)
+          .identities
+          .firstWhere((i) => i.displayName == 'Other');
+      await vault.setActiveIdentity(other.localId);
+
+      await sendSignEvent(tester, container, 'sign-1');
+      await sendSignEvent(tester, container, 'sign-2');
+
+      expect(
+        responses(container).skip(before).map((r) => r['error']),
+        everyElement(contains('not selected in Symudol')),
+      );
+      expect(find.text('Approval Request'), findsNothing);
+      expect(
+        find.textContaining('Request refused. Select Test (npub1'),
+        findsOneWidget,
+      );
+      // The repeat replaced the first message rather than queueing.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Request refused.'), findsNothing);
+    });
+
     testWidgets('queued across a lock is shown again after the unlock', (
       tester,
     ) async {

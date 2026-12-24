@@ -8,6 +8,8 @@ import '../domain/nip46_session.dart';
 import 'package:symudol/features/permissions/domain/permission_decision.dart';
 import 'nip46_connection_qr_sheet.dart';
 import 'nip46_connect_approval_screen.dart';
+import 'nip46_identity.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
 
 class Nip46ConnectionsScreen extends ConsumerWidget {
   const Nip46ConnectionsScreen({super.key});
@@ -236,7 +238,7 @@ class _BackgroundSwitch extends StatelessWidget {
   }
 }
 
-class _SessionTile extends StatelessWidget {
+class _SessionTile extends ConsumerWidget {
   final Nip46Session session;
 
   /// Whether this is the connection waiting for the user's approval.
@@ -252,7 +254,13 @@ class _SessionTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vault = ref.watch(vaultControllerProvider);
+    final identity = session.identityPubkey;
+    final otherSelected =
+        identity != null &&
+        vault.activeIdentity != null &&
+        vault.activeIdentity!.publicKey != identity;
     final isPending = session.status == Nip46SessionStatus.pending;
     final name = session.clientName ??
         (session.clientPubkey.isNotEmpty
@@ -318,6 +326,20 @@ class _SessionTile extends StatelessWidget {
                   child: const Text('Review request'),
                 ),
               ),
+            ],
+            if (identity != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Connected as ${nip46IdentityLabel(identity, vault.identities)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (otherSelected)
+                Text(
+                  'Another identity is selected, so its requests are refused.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
             ],
             const SizedBox(height: 8),
             Row(

@@ -7,6 +7,7 @@ import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +41,7 @@ Widget _buildSubject(
   return ProviderScope(
     overrides: [
       nip46ControllerProvider.overrideWith((ref) => controller),
+      vaultControllerProvider.overrideWith((ref) => vaultController),
       nip46BackgroundSupportedProvider.overrideWithValue(backgroundSupported),
     ],
     child: const MaterialApp(
@@ -75,6 +77,61 @@ void main() {
 
       expect(find.text('Amethyst'), findsOneWidget);
       expect(find.text('Revoke'), findsOneWidget);
+    });
+
+    testWidgets('a connection names its identity, and says when another is '
+        'selected', (tester) async {
+      await vaultController.createIdentity(displayName: 'Alice');
+      await vaultController.createIdentity(displayName: 'Bob');
+      final identities = vaultController.state.identities;
+      final alice = identities.firstWhere((i) => i.displayName == 'Alice');
+      final bob = identities.firstWhere((i) => i.displayName == 'Bob');
+      await vaultController.setActiveIdentity(alice.localId);
+      final session = _session(
+        clientName: 'Amethyst',
+      ).copyWith(identityPubkey: alice.publicKey);
+      await tester.pumpWidget(
+        _buildSubject(_buildController(sessions: [session])),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Connected as Alice (npub1'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Another identity is selected'), findsNothing);
+
+      await vaultController.setActiveIdentity(bob.localId);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Connected as Alice (npub1'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Another identity is selected'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the connect approval names the selected identity', (
+      tester,
+    ) async {
+      await vaultController.createIdentity(displayName: 'Alice');
+      final controller = _buildController();
+      await controller.importNostrconnectToken(_nostrconnect);
+      await tester.pumpWidget(_buildSubject(controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nip46ReviewRequest')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('nip46ConnectIdentity')))
+            .data,
+        startsWith('Alice (npub1'),
+      );
+      await controller.rejectConnection();
     });
 
     testWidgets('the revoke dialog names a connected client', (tester) async {

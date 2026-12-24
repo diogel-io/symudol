@@ -361,9 +361,9 @@ class RelayListEditorNotifier extends Notifier<RelayListEditorState> {
         .read(relayProfileServiceProvider)
         .publishRelayList(signed, prepared.publishRelays);
     if (!results.values.any((result) => result.accepted)) {
-      throw const RelayListSaveException(
+      throw RelayListSaveException(
         'No relay accepted the update, so your relays have not changed. '
-        'Try again.',
+        'Try again.${publishFailureReason(results)}',
       );
     }
     return results;
