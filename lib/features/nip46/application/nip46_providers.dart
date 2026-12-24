@@ -90,6 +90,13 @@ final nip46ControllerProvider =
         removeListener();
         queue.state = const [];
       });
+      final refusal = ref.read(nip46IdentityRefusalProvider.notifier);
+      ref.onDispose(
+        controller.addListener(
+          (state) => refusal.state = state.identityRefusal,
+          fireImmediately: false,
+        ),
+      );
       return controller;
     });
 
@@ -102,3 +109,10 @@ final nip46ControllerProvider =
 /// queued once the controller exists, so approving one can read it.
 final nip46ReviewQueueProvider =
     StateProvider<List<Nip46PendingMethodRequest>>((ref) => const []);
+
+/// The latest request refused because another identity is selected, as the
+/// controller last published it. The app watches this to tell the user, for
+/// the same reason as [nip46ReviewQueueProvider].
+final nip46IdentityRefusalProvider = StateProvider<Nip46IdentityRefusal?>(
+  (ref) => null,
+);

@@ -1384,7 +1384,17 @@ void main() {
         );
         await vaultController.setActiveIdentity(other.localId);
 
-        await sendKind(session, 'note', 1);
+        // As one approved before connections kept their identity: with it,
+        // the request is refused before any grant is looked at.
+        final untied = Nip46Session.fromJson(
+          session.toJson()..remove('identityPubkey'),
+        );
+        sessionStore.sessions
+          ..clear()
+          ..add(untied);
+        await useRequestTimeout(Nip46Controller.defaultRequestTimeout);
+
+        await sendKind(untied, 'note', 1);
 
         expect(controller.state.pendingMethodRequests, hasLength(1));
       });
@@ -1399,6 +1409,170 @@ void main() {
         await controller.revokeSession(session.id);
 
         expect(await sessionStore.listSessions(), isEmpty);
+      });
+    });
+
+    // A connection stays with the identity it was approved with.
+    group('the approved identity', () {
+      late String first;
+
+      Future<Nip46Session> connected({String? perms}) async {
+        await vaultController.createVault('1234');
+        await vaultController.createIdentity();
+        first = vaultController.state.activeIdentity!.publicKey;
+        return activeBunkerSession(perms: perms);
+      }
+
+      /// Selects an identity other than [first] and returns its public key.
+      Future<String> selectAnother() async {
+        await vaultController.createIdentity();
+        final other = vaultController.state.identities.firstWhere(
+          (i) => i.publicKey != first,
+        );
+        await vaultController.setActiveIdentity(other.localId);
+        return other.publicKey;
+      }
+
+      Future<void> selectFirst() async {
+        final identity = vaultController.state.identities.firstWhere(
+          (i) => i.publicKey == first,
+        );
+        await vaultController.setActiveIdentity(identity.localId);
+      }
+
+      Future<void> sendNote(Nip46Session session, String id) => send(
+        session,
+        'sign_event',
+        id: id,
+        params: [
+          jsonEncode({'kind': 1, 'content': 'hello', 'tags': <Object>[]}),
+        ],
+      );
+
+      /// Restarts the controller with [session] as a version before this
+      /// stored it.
+      Future<Nip46Session> restartUntied(Nip46Session session) async {
+        final untied = Nip46Session.fromJson(
+          session.toJson()..remove('identityPubkey'),
+        );
+        sessionStore.sessions
+          ..clear()
+          ..add(untied);
+        await useRequestTimeout(Nip46Controller.defaultRequestTimeout);
+        return controller.state.sessions.single;
+      }
+
+      test('is stored on approval', () async {
+        final session = await connected();
+
+        expect(session.identityPubkey, first);
+        expect(sessionStore.sessions.single.identityPubkey, first);
+      });
+
+      test('answers get_public_key while another is selected', () async {
+        final session = await connected();
+        await selectAnother();
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+
+        expect(responses().single['result'], first);
+        expect(controller.state.identityRefusal, isNull);
+      });
+
+      for (final (method, params) in [
+        (
+          'sign_event',
+          [
+            jsonEncode({'kind': 1, 'content': 'hello', 'tags': <Object>[]}),
+          ],
+        ),
+        ('nip04_encrypt', [strangerPubkey, 'hello']),
+        ('nip04_decrypt', [strangerPubkey, 'hello']),
+        ('nip44_encrypt', [strangerPubkey, 'hello']),
+        ('nip44_decrypt', [strangerPubkey, 'hello']),
+        ('decrypt_zap_event', ['{}']),
+      ]) {
+        test('refuses $method while another is selected', () async {
+          final session = await connected();
+          final other = await selectAnother();
+
+          await send(session, method, id: 'request-1', params: params);
+
+          final reply = responses().single;
+          expect(reply['result'], isNull);
+          expect(reply['error'], contains('not selected in Symudol'));
+          // The client learns nothing about the user's other identities.
+          expect(reply['error'], isNot(contains(other)));
+          expect(controller.state.pendingMethodRequests, isEmpty);
+          final refusal = controller.state.identityRefusal!;
+          expect(refusal.sessionId, session.id);
+          expect(refusal.identityPubkey, first);
+        });
+      }
+
+      test('a remembered allow signs again once it is selected', () async {
+        final session = await connected(perms: 'sign_event:1');
+        await selectAnother();
+        await sendNote(session, 'note-1');
+        expect(responses().single['error'], isNotNull);
+        relayService.capturedPublishes.clear();
+
+        await selectFirst();
+        await sendNote(session, 'note-2');
+
+        final signed =
+            jsonDecode(responses().single['result']! as String) as Map;
+        expect(signed['pubkey'], first);
+      });
+
+      test('an older connection takes the one selected at its next request',
+          () async {
+        final session = await restartUntied(await connected());
+        expect(session.identityPubkey, isNull);
+        final other = await selectAnother();
+
+        await send(session, 'ping', id: 'ping-1');
+        expect(controller.state.sessions.single.identityPubkey, isNull);
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(responses().last['result'], other);
+        expect(sessionStore.sessions.single.identityPubkey, other);
+
+        await selectFirst();
+        await send(session, 'get_public_key', id: 'pubkey-2');
+        expect(responses().last['result'], other);
+        await sendNote(session, 'note-1');
+        expect(responses().last['error'], contains('not selected'));
+      });
+
+      test('an older connection used while locked waits for the unlock',
+          () async {
+        final session = await restartUntied(await connected());
+        await vaultController.lock();
+        await Future<void>.delayed(Duration.zero);
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(sessionStore.sessions.single.identityPubkey, isNull);
+
+        await vaultController.unlock('1234');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(responses().single['result'], first);
+        expect(sessionStore.sessions.single.identityPubkey, first);
+      });
+
+      test('a failed save still answers, and the next request saves it',
+          () async {
+        final session = await restartUntied(await connected());
+
+        // The identity, then lastUsedAt.
+        sessionStore.failNextSaves = 2;
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(responses().single['result'], first);
+        expect(sessionStore.sessions.single.identityPubkey, isNull);
+
+        await send(session, 'get_public_key', id: 'pubkey-2');
+        expect(sessionStore.sessions.single.identityPubkey, first);
       });
     });
 

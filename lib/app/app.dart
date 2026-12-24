@@ -14,6 +14,8 @@ import '../features/nip46/application/nip46_feature.dart';
 import '../features/nip46/application/nip46_link_handler.dart';
 import '../features/nip46/application/nip46_providers.dart';
 import '../features/nip46/presentation/nip46_connect_approval_screen.dart';
+import '../features/nip46/presentation/nip46_identity.dart';
+import '../features/nip46/application/nip46_controller.dart';
 import '../features/vault/application/vault_providers.dart';
 import '../features/vault/application/vault_controller.dart';
 import '../features/vault/domain/vault_state.dart';
@@ -112,6 +114,35 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     );
     _nip46Links = handler;
     unawaited(handler.start());
+  }
+
+  /// Says which identity a refused NIP-46 request needs: the client only
+  /// learns that another one is selected.
+  void _handleNip46IdentityRefusal(
+    Nip46IdentityRefusal? previous,
+    Nip46IdentityRefusal? refusal,
+  ) {
+    if (refusal == null || identical(previous, refusal)) return;
+    String? clientName;
+    for (final session in ref.read(nip46ControllerProvider).sessions) {
+      if (session.id == refusal.sessionId) clientName = session.clientName;
+    }
+    // Replaces the last one, so a client that keeps asking can't queue them.
+    _messengerKey.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            nip46IdentityRefusalMessage(
+              clientName: clientName,
+              identityPubkey: refusal.identityPubkey,
+              identities: ref.read(vaultControllerProvider).identities,
+            ),
+            maxLines: 5,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
   }
 
   @override
@@ -482,6 +513,10 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     ref.listen(vaultControllerProvider, _handleVaultControllerChanged);
     ref.listen(nip55ControllerProvider, _handleNip55Changed);
     ref.listen(systemPickerOpenProvider, _handlePickingChanged);
+    ref.listen<Nip46IdentityRefusal?>(
+      nip46IdentityRefusalProvider,
+      _handleNip46IdentityRefusal,
+    );
 
     final controllerState = ref.watch(vaultControllerProvider);
     final vaultState = controllerState.vaultState;

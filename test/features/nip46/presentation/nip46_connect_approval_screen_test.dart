@@ -7,6 +7,7 @@ import 'package:symudol/features/requests/presentation/widgets/remember_row.dart
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/theme/tokens.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,6 +62,7 @@ void main() {
       ProviderScope(
         overrides: [
           nip46ControllerProvider.overrideWith((ref) => _buildController()),
+          vaultStoreProvider.overrideWithValue(FakeVaultStore()),
         ],
         child: MaterialApp(
           home: Builder(
@@ -113,6 +115,7 @@ void main() {
         ProviderScope(
           overrides: [
             nip46ControllerProvider.overrideWith((ref) => controller),
+            vaultStoreProvider.overrideWithValue(FakeVaultStore()),
           ],
           child: const MaterialApp(home: Nip46ConnectApprovalScreen()),
         ),
