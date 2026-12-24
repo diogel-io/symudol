@@ -397,9 +397,9 @@ class ProfileEditorNotifier extends Notifier<ProfileEditorState> {
 
     final results = await service.publishProfile(signed, latest.publishRelays);
     if (!results.values.any((result) => result.accepted)) {
-      throw const ProfileSaveException(
+      throw ProfileSaveException(
         'No relay accepted the update, so your profile has not changed. '
-        'Try again.',
+        'Try again.${publishFailureReason(results)}',
       );
     }
 
