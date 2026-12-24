@@ -64,6 +64,22 @@ void main() {
       return uri;
     }
 
+    test('parses the URI rust-nostr clients such as Nodyn show', () {
+      // Unescaped JSON metadata and relays, as nostr 0.45 writes them.
+      final token = Nip46TokenCodec.parseNostrconnect(
+        'nostrconnect://$validPubkey?metadata={"name":"Nodyn"}'
+        '&relay=wss://relay.example.com&relay=wss://relay2.example.com'
+        '&secret=abc',
+      );
+
+      expect(token.clientPubkey, validPubkey);
+      expect(token.relays, [
+        'wss://relay.example.com',
+        'wss://relay2.example.com',
+      ]);
+      expect(token.secret, 'abc');
+    });
+
     test('parses valid nostrconnect URI', () {
       final token = Nip46TokenCodec.parseNostrconnect(buildNostrconnect());
       expect(token.clientPubkey, validPubkey);

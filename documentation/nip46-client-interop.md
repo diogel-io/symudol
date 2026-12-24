@@ -80,10 +80,13 @@ Run each check with each client, and record pass, fail or not supported.
 9. **Scan a client's code.** These need a phone, since the emulator's camera can't see the
    desktop screen. Start the client's `nostrconnect://` flow so it shows a QR code. In Symudol,
    open Remote Signing, tap +, choose Connect to a client and tap Scan QR code. Allow the camera.
-   Approve. The client accepts the connection. Then refuse the camera permission (in Android
-   settings, if it was granted) and tap Scan QR code again: Symudol explains it can't use the
-   camera. Go back, start a new `nostrconnect://` flow in the client, paste its URI and tap
-   Import and connect. The approval opens; approve, and the client accepts the connection.
+   Approve. The client accepts the connection. Repeat with the phone close enough that the code
+   fills most of the box, and with a client that shows a light code on a dark page. Scan another
+   signer's `bunker://` code too: Symudol says it is another signer's. Then refuse the camera
+   permission (in the phone's settings, if it was granted) and tap Scan QR code again: Symudol
+   explains it can't use the camera. Go back, start a new `nostrconnect://` flow in the client,
+   paste its URI and tap Import and connect. The approval opens; approve, and the client accepts
+   the connection.
 10. **Client scans Symudol's code.** Create a `bunker://` token in Symudol, and scan its QR code
     with the client's "log in with a remote signer" scanner, on a phone client or a laptop camera.
     Approve. The client shows the throwaway account.

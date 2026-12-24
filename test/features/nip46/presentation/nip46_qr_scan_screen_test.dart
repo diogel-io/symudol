@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:symudol/features/nip46/presentation/nip46_qr_scan_screen.dart';
 
 const _nostrconnect =
@@ -54,7 +56,6 @@ void main() {
     testWidgets('ignores other codes, with a hint', (tester) async {
       await open(tester);
 
-      scan('bunker://abc?secret=x');
       scan('https://example.com');
       await tester.pumpAndSettle();
 
@@ -63,13 +64,58 @@ void main() {
       expect(result, isNull);
     });
 
-    testWidgets('says so when the camera can’t be used', (tester) async {
+    testWidgets('says a bunker:// code is another signer’s', (tester) async {
       await open(tester);
 
-      cameraFails();
+      scan('https://example.com');
+      scan(' BUNKER://abc?secret=x');
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('nip46ScanCameraError')), findsOneWidget);
+      expect(find.byType(Nip46QrScanScreen), findsOneWidget);
+      expect(find.textContaining('from another signer'), findsOneWidget);
+      expect(result, isNull);
+
+      scan(_nostrconnect);
+      await tester.pumpAndSettle();
+      expect(result, _nostrconnect);
     });
+
+    testWidgets('reads most of the frame, and light codes on dark', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: Nip46QrScanScreen()));
+
+      final reader = tester.widget<ReaderWidget>(find.byType(ReaderWidget));
+      expect(reader.cropPercent, 0.9);
+      expect(reader.tryHarder, isTrue);
+      expect(reader.tryInverted, isTrue);
+      expect(reader.tryDownscale, isTrue);
+      expect(reader.scanDelay, const Duration(milliseconds: 250));
+    });
+
+    // The variant resets the platform even when the test fails.
+    testWidgets(
+      'says where to allow the camera',
+      (tester) async {
+        await open(tester);
+
+        cameraFails();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('nip46ScanCameraError')), findsOneWidget);
+        expect(
+          find.textContaining(
+            defaultTargetPlatform == TargetPlatform.iOS
+                ? 'iPhone Settings'
+                : 'Android settings',
+          ),
+          findsOneWidget,
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
   });
 }
