@@ -1,5 +1,61 @@
 # Changelog
 
+## [1.1.0](https://github.com/diogel-io/symudol/compare/v1.0.1...v1.1.0) (2026-12-25)
+
+
+### Features
+
+* **app:** show what failed instead of a blank box in release builds ([3fd9ada](https://github.com/diogel-io/symudol/commit/3fd9adac0a44c83bb925a8cd9c7763e94a034fda))
+* **ios:** add the iOS runner project and an unsigned CI build ([e431dc7](https://github.com/diogel-io/symudol/commit/e431dc749b6dd1d7b72c8c628935db4e9cfd3665))
+* **ios:** add the iOS runner project and an unsigned CI build ([acff9c9](https://github.com/diogel-io/symudol/commit/acff9c9f5bf9f904b995c73ea5aa084dbbe1b191)), closes [#46](https://github.com/diogel-io/symudol/issues/46)
+* **ios:** cover the app switcher, expire sensitive copies, clear the home indicator ([1f47217](https://github.com/diogel-io/symudol/commit/1f4721727e463be8c706b3d1e5f421c16c05a025))
+* **ios:** cover the app switcher, expire sensitive copies, clear the home indicator ([300d5aa](https://github.com/diogel-io/symudol/commit/300d5aab455275696eaca0c0a1d961ebf22008f4))
+* **ios:** register a symudol:// URL scheme so clients can detect Symudol ([a8e60a2](https://github.com/diogel-io/symudol/commit/a8e60a2fea451deecd56241514c1faf0724f647a))
+* **nip46:** keep each connection on the identity it was approved with ([8e32540](https://github.com/diogel-io/symudol/commit/8e32540f537f222b97ed79ca3b4a3329ad48af45))
+* **nip46:** open pairing links on iOS ([902e608](https://github.com/diogel-io/symudol/commit/902e6082d86d38744b710c4151def01e5028e4ed))
+* **nip46:** open pairing links on iOS ([a985af2](https://github.com/diogel-io/symudol/commit/a985af210a182b7ecb17fc7e17e42d60fd00b145))
+* **nip46:** recover remote signing when iOS returns Symudol to the foreground ([f847009](https://github.com/diogel-io/symudol/commit/f847009bd7200a48a211543a306aaf5e609d3f5e))
+* **nip46:** recover remote signing when iOS returns Symudol to the foreground ([0ea4a82](https://github.com/diogel-io/symudol/commit/0ea4a8297b8e0bdd82d1c256a8b4f5b1139987d6))
+* **requests:** make the approval UI protocol-neutral and enable NIP-46 on iOS ([0df5cb5](https://github.com/diogel-io/symudol/commit/0df5cb5a26ee4eff3982729808c5bfc4b1018cec))
+* **requests:** make the approval UI protocol-neutral, and NIP-46 iOS's signer ([893227e](https://github.com/diogel-io/symudol/commit/893227e75a5f613ae4c327480cc7332ac7123bb5))
+* **vault:** Face ID unlock and a boot clock on iOS ([29cffb5](https://github.com/diogel-io/symudol/commit/29cffb5e009f179f5629fe4dd2ddda35a2484c49))
+* **vault:** Face ID unlock and a boot clock on iOS ([a3f580c](https://github.com/diogel-io/symudol/commit/a3f580c26b3ef96d3f9eb72d854d8b06141a3b16))
+
+
+### Bug Fixes
+
+* **accounts:** keep the Accounts screen within a phone-width screen ([86b85e0](https://github.com/diogel-io/symudol/commit/86b85e0290d28eb86db6d4b48a2ff4da4230ab70))
+* **approvals:** ask each time for a decrypt of the account's own data ([6920c56](https://github.com/diogel-io/symudol/commit/6920c56d4a32117c7aa450b6d05d6401cee3ef83))
+* **approvals:** ask each time for a decrypt of the account's own data ([9ef9fac](https://github.com/diogel-io/symudol/commit/9ef9fac5635403bf55475155479ae35ba6a8666a))
+* **approval:** tidy the connect approval for small screens ([5df6062](https://github.com/diogel-io/symudol/commit/5df6062dddf563364e123e89a68b10ce4aa6315a))
+* **ci:** publish to Zapstore with --quiet, and allow a manual publish of an existing tag ([eb20e15](https://github.com/diogel-io/symudol/commit/eb20e159b1869f8e9dd3bf3bc79f3317a77663af))
+* **ci:** run zsp publish with --quiet, which zsp 2 accepts ([70ba708](https://github.com/diogel-io/symudol/commit/70ba708a8e786c57e3545853b0657d0ce0a4c5ff))
+* **deps:** upgrade flutter_secure_storage to 11.2.0 so the iOS build compiles ([11d5241](https://github.com/diogel-io/symudol/commit/11d524122d924040374e600fc5852745b9570a76))
+* **deps:** upgrade flutter_secure_storage to 11.2.0 so the iOS build compiles ([5ae98d6](https://github.com/diogel-io/symudol/commit/5ae98d698127ef2a96e87bb696bc24f21f9e2d35)), closes [#46](https://github.com/diogel-io/symudol/issues/46)
+* **ios:** use the Swift name of the scene connect callback ([ad682d2](https://github.com/diogel-io/symudol/commit/ad682d2a1eb8489941a7b122add49d5b24e8dde7))
+* **nip46:** check relays against the identity a connection is kept to ([dfebf55](https://github.com/diogel-io/symudol/commit/dfebf55eef33f554e9c46c98521ae4427628216b))
+* **nip46:** let a pending bunker connection be revoked ([e96de99](https://github.com/diogel-io/symudol/commit/e96de997a6ee5e777646bae2f7d378f3ff2afb44))
+* **nip46:** let a pending bunker connection be revoked ([f7fffcd](https://github.com/diogel-io/symudol/commit/f7fffcd372254447738899cf6edf7787147865b9))
+* **nip46:** match the iOS and Dart rules for Universal Links ([fdd6dba](https://github.com/diogel-io/symudol/commit/fdd6dbaf31677591490eb132178f1ccb27dec703))
+* **nip46:** name the relays a lookup asks before it can start ([28eafe9](https://github.com/diogel-io/symudol/commit/28eafe9c8f552064501dadca4ad03c175f9795c4))
+* **nip46:** read QR codes that fill the camera view ([da46b65](https://github.com/diogel-io/symudol/commit/da46b65a91b2772b862570107b835053fa08d928))
+* **nip46:** read QR codes that fill the camera view ([3a9e1cb](https://github.com/diogel-io/symudol/commit/3a9e1cb968b42e087486fcfbf47b4fe00befb125))
+* **nip46:** sign in through the relays a client's code names ([766f0bf](https://github.com/diogel-io/symudol/commit/766f0bf1f63d332f267c1be694a48e3f44b6f9d5))
+* **nip46:** sign in through the relays a client's code names ([abcadc8](https://github.com/diogel-io/symudol/commit/abcadc869247412ed009922f2ccf1cd4d015ced8))
+* **nip46:** use only the relays in the identity's relay list ([6244e94](https://github.com/diogel-io/symudol/commit/6244e94b24c5fc53964ef2b109f145d0b864db6a))
+* **nip46:** use only the relays in the identity's relay list ([fa31aaf](https://github.com/diogel-io/symudol/commit/fa31aaf7e3e50c15427fe9e2da59c15572f57398))
+* **nip55:** make the NIP-55 gateway and native sync no-ops off Android ([9939671](https://github.com/diogel-io/symudol/commit/993967116594bfb47598b55b26a2e7b0078ba99d))
+* **nip55:** make the NIP-55 gateway and native sync no-ops off Android ([c4fc361](https://github.com/diogel-io/symudol/commit/c4fc3619fcbd67a66ca20bd2d8b510485e67836b))
+* profile and relay list saves, and keep each connection on its approved identity ([2e0038d](https://github.com/diogel-io/symudol/commit/2e0038d13f9fcf1afca439d0dbfb266801a089bb))
+* **profile:** stop reusing relay connections that died silently ([64f9609](https://github.com/diogel-io/symudol/commit/64f9609d28692770a3d2d0f378ff167d35715f6f))
+* **requests:** keep a failed icon lookup handled, and clear both NIP-55 signing failures ([1ba6bcb](https://github.com/diogel-io/symudol/commit/1ba6bcbc931df985a4871419b5ad6698fabca9b4))
+* **requests:** watch every icon source before awaiting, and check ownership ([a9049c2](https://github.com/diogel-io/symudol/commit/a9049c2210819ec245749c92f02d7a89e98aa1ee))
+* **vault:** fail on a missing iOS boot id, log Keychain clean-up failures ([cc56bd2](https://github.com/diogel-io/symudol/commit/cc56bd28090cc994fe3ed4e242809b5d04cfd90f))
+* **vault:** go by the stored identity selection, not a copy in memory ([ca1a00e](https://github.com/diogel-io/symudol/commit/ca1a00ea0b28dc3eac34de6d88504d9828f0f4c0))
+* **vault:** go by the stored identity selection, not a copy in memory ([ffc036b](https://github.com/diogel-io/symudol/commit/ffc036be5f8272e536642741d3d024c449d8ea12))
+* **vault:** keep iOS Keychain items on this device and wipe a reinstall's old vault ([72321bd](https://github.com/diogel-io/symudol/commit/72321bd125827f67d00ed54e70093dd178a6285c))
+* **vault:** keep iOS Keychain items on this device and wipe a reinstall's old vault ([ce600f4](https://github.com/diogel-io/symudol/commit/ce600f43db05983b244d13fdbbac6e9cac6190f0))
+
 ## [1.0.1](https://github.com/diogel-io/symudol/compare/v1.0.0...v1.0.1) (2026-11-09)
 
 
