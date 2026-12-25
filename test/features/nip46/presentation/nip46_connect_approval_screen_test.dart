@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dart_nostr/dart_nostr.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
@@ -140,8 +142,9 @@ void main() {
     /// relay.nsec.app, for an identity whose relay list holds [own].
     Future<_RecordingController> pumpRelays(
       WidgetTester tester,
-      List<String>? own,
-    ) async {
+      List<String>? own, {
+      Future<void>? holdSettings,
+    }) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -164,7 +167,8 @@ void main() {
               RelayProfileService(client: lookups),
             ),
             profileNetworkStoreProvider.overrideWithValue(
-              FakeProfileNetworkStore(ProfileNetworkSettings.defaults()),
+              FakeProfileNetworkStore(ProfileNetworkSettings.defaults())
+                ..hold = holdSettings,
             ),
           ],
           child: const MaterialApp(home: Nip46ConnectApprovalScreen()),
@@ -206,6 +210,24 @@ void main() {
         find.descendant(of: used, matching: find.text('wss://relay.nsec.app')),
         findsNothing,
       );
+      expect(canApprove(tester), isTrue);
+      await controller.rejectConnection();
+    });
+
+    testWidgets('are not looked up before the relays asked are named', (
+      tester,
+    ) async {
+      final settings = Completer<void>();
+      final controller = await pumpRelays(tester, const [
+        'wss://relay.example.com',
+      ], holdSettings: settings.future);
+      await lookUp(tester);
+      expect(lookups.queries, isEmpty);
+
+      settings.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('purplepag.es'), findsOneWidget);
+      await lookUp(tester);
       expect(canApprove(tester), isTrue);
       await controller.rejectConnection();
     });

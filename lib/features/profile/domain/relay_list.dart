@@ -152,14 +152,15 @@ List<String> remoteSigningRelays(
 
 /// The relays of [offered], as the client wrote them, that are also in
 /// [entries]. Every one counts, whatever its markers and past
-/// [maxOwnRelays]: the client already bounds how many there are.
+/// [maxOwnRelays]: the client already bounds how many there are. A relay
+/// offered twice, written differently, is kept once.
 List<String> offeredRelaysInList(
   List<String> offered,
   List<RelayListEntry> entries,
 ) {
-  final own = {for (final entry in entries) entry.url};
+  final unused = {for (final entry in entries) entry.url};
   return [
     for (final relay in offered)
-      if (own.contains(normaliseRelayUrl(relay))) relay,
+      if (unused.remove(normaliseRelayUrl(relay))) relay,
   ];
 }

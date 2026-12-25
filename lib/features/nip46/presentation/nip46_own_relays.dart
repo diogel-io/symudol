@@ -33,18 +33,31 @@ class Nip46OwnRelays extends ConsumerWidget {
     final provider = ownRelayListProvider(identity.publicKey);
     final list = ref.watch(provider);
 
+    // The relays a lookup asks, null until the settings are read. The user is
+    // told before any is reached, so there is no lookup until then.
+    final settings = ref.watch(profileNetworkSettingsProvider).value;
+    final asked = settings == null
+        ? null
+        : profileRelays(
+            const [],
+            settings.profileRelays,
+            settings.indexerRelays,
+          ).map(relayHost).join(', ');
+
     Widget lookup(String label) => Align(
       alignment: Alignment.centerLeft,
       child: OutlinedButton(
         key: const Key('nip46LookUpRelays'),
-        onPressed: () => ref.read(provider.notifier).load(),
+        onPressed: asked == null
+            ? null
+            : () => ref.read(provider.notifier).load(),
         child: Text(label),
       ),
     );
 
     final children = switch (list.phase) {
       OwnRelayListPhase.notLoaded => [
-        Nip46RelayNote(_lookupNote(ref)),
+        Nip46RelayNote(_lookupNote(asked)),
         lookup('Look up my relays'),
       ],
       OwnRelayListPhase.loading => const [
@@ -94,15 +107,9 @@ class Nip46OwnRelays extends ConsumerWidget {
     );
   }
 
-  String _lookupNote(WidgetRef ref) {
+  String _lookupNote(String? asked) {
     const rule = 'Symudol connects only through relays in your relay list.';
-    final settings = ref.watch(profileNetworkSettingsProvider).value;
-    if (settings == null) return rule;
-    final asked = profileRelays(
-      const [],
-      settings.profileRelays,
-      settings.indexerRelays,
-    ).map(relayHost).join(', ');
+    if (asked == null) return '$rule Reading your relay settings…';
     return '$rule To find it, Symudol will ask $asked. They will see this '
         'public key and your IP address.';
   }

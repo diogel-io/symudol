@@ -211,7 +211,7 @@ void main() {
     test('match an offered relay however it is written', () {
       expect(
         offeredRelaysInList(
-          ['wss://A.example.com/', b],
+          ['wss://A.example.com/', a, b],
           const [RelayListEntry(a, write: false)],
         ),
         ['wss://A.example.com/'],
