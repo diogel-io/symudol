@@ -64,6 +64,16 @@ void main() {
       expect(id, 'id_123');
     });
 
+    test('getActiveIdentityId asks storage every time', () async {
+      var stored = 'id_1';
+      when(() => mockStorage.read(key: 'active_identity_id'))
+          .thenAnswer((_) async => stored);
+
+      expect(await vaultStore.getActiveIdentityId(), 'id_1');
+      stored = 'id_2';
+      expect(await vaultStore.getActiveIdentityId(), 'id_2');
+    });
+
     test('saveIdentityRecord should serialize and write to storage', () async {
       final record = VaultIdentityRecord(
         identityId: 'id1',
