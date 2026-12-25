@@ -47,6 +47,10 @@ class Nip46State {
   /// the background (#29).
   final bool runInBackground;
 
+  /// Whether the user wants a notification when a request arrives while iOS
+  /// has Symudol suspended (#59).
+  final bool notifyAboutRequests;
+
   /// The latest request refused because its connection belongs to another
   /// identity than the selected one. A new object for every refusal.
   final Nip46IdentityRefusal? identityRefusal;
@@ -59,6 +63,7 @@ class Nip46State {
     this.failure,
     this.lastSuccessMessage,
     this.runInBackground = false,
+    this.notifyAboutRequests = false,
     this.identityRefusal,
   });
 
@@ -73,6 +78,7 @@ class Nip46State {
     Object? failure = _sentinel,
     Object? lastSuccessMessage = _sentinel,
     bool? runInBackground,
+    bool? notifyAboutRequests,
     Nip46IdentityRefusal? identityRefusal,
   }) {
     return Nip46State(
@@ -88,6 +94,7 @@ class Nip46State {
           ? this.lastSuccessMessage
           : lastSuccessMessage as String?,
       runInBackground: runInBackground ?? this.runInBackground,
+      notifyAboutRequests: notifyAboutRequests ?? this.notifyAboutRequests,
       identityRefusal: identityRefusal ?? this.identityRefusal,
     );
   }
@@ -692,6 +699,21 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     }
   }
 
+  /// Turns notifications about requests on or off (#59). `Nip46PushRegistration`
+  /// follows the state to register or remove the connections.
+  ///
+  /// Saved first: a phone still registered after a restart, with the switch
+  /// showing off, would be worse than a switch that doesn't move.
+  Future<void> setNotifyAboutRequests(bool value) async {
+    try {
+      await _sessionStore.setNotifyAboutRequests(value);
+    } catch (e) {
+      diogelLog('Nip46Controller: could not save notifications', error: e);
+      return;
+    }
+    if (mounted) state = state.copyWith(notifyAboutRequests: value);
+  }
+
   /// Whether going to the background should start the service.
   bool get wantsBackgroundService =>
       _backgroundSupported &&
@@ -743,6 +765,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     try {
       final sessions = await _sessionStore.listSessions();
       final runInBackground = await _sessionStore.getRunInBackground();
+      final notify = await _sessionStore.getNotifyAboutRequests();
       _sessionsLoaded = true;
       // A session made between the unlock and now, such as a new bunker
       // token, is kept.
@@ -755,6 +778,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
         ],
         isLoading: false,
         runInBackground: runInBackground,
+        notifyAboutRequests: notify,
       );
 
       for (final session in sessions) {
@@ -836,8 +860,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       sessions: const [],
       pendingApproval: null,
       pendingMethodRequests: const [],
-      // The wipe cleared the store, the setting with it.
+      // The wipe cleared the store, the settings with it.
       runInBackground: false,
+      notifyAboutRequests: false,
     );
     // Every queued or held request gets its one answer before the relays
     // stop. Held ones are answered from the sessions as they were, all taken

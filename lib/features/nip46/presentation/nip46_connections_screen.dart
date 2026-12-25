@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/nip46_feature.dart';
 import '../application/nip46_providers.dart';
+import '../application/nip46_push.dart';
 import '../domain/nip46_permission_grant.dart';
 import '../domain/nip46_session.dart';
 import 'package:symudol/features/permissions/domain/permission_decision.dart';
@@ -20,6 +21,20 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
     final controller = ref.read(nip46ControllerProvider.notifier);
     // Android only: iOS has no foreground service (#49).
     final showBackgroundSwitch = ref.watch(nip46BackgroundSupportedProvider);
+    // iOS only (#59).
+    final showNotifySwitch = ref.watch(nip46PushSupportedProvider);
+    final settings = [
+      if (showBackgroundSwitch)
+        _BackgroundSwitch(
+          value: state.runInBackground,
+          onChanged: (value) => _setRunInBackground(context, ref, value),
+        ),
+      if (showNotifySwitch)
+        _NotifySwitch(
+          value: state.notifyAboutRequests,
+          onChanged: (value) => _setNotify(context, ref, value),
+        ),
+    ];
 
     // Navigate to approval screen when a session is pending approval.
     ref.listen(nip46ControllerProvider, (previous, next) {
@@ -71,7 +86,7 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
 
           if (activeSessions.isEmpty) {
             return Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -99,6 +114,12 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
                       label: const Text('New connection'),
                       onPressed: () => _showConnectionSheet(context),
                     ),
+                    // Before the first connection too: only connections made
+                    // with it on can notify.
+                    if (showNotifySwitch) ...[
+                      const SizedBox(height: 32),
+                      settings.last,
+                    ],
                   ],
                 ),
               ),
@@ -107,16 +128,13 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
 
           return ListView.separated(
             padding: const EdgeInsets.all(16),
-            // The sessions, then the background switch: a request waiting
-            // on a session matters more than the setting.
-            itemCount: activeSessions.length + (showBackgroundSwitch ? 1 : 0),
+            // The sessions, then the settings: a request waiting on a session
+            // matters more than a setting.
+            itemCount: activeSessions.length + settings.length,
             separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
-              if (index == activeSessions.length) {
-                return _BackgroundSwitch(
-                  value: state.runInBackground,
-                  onChanged: (value) => _setRunInBackground(context, ref, value),
-                );
+              if (index >= activeSessions.length) {
+                return settings[index - activeSessions.length];
               }
               final session = activeSessions[index];
               return _SessionTile(
@@ -157,6 +175,34 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Turns notifications about requests on or off (#59). They stay off when
+  /// the user doesn't allow Symudol's notifications.
+  Future<void> _setNotify(
+    BuildContext context,
+    WidgetRef ref,
+    bool value,
+  ) async {
+    final controller = ref.read(nip46ControllerProvider.notifier);
+    if (value) {
+      final messenger = ScaffoldMessenger.of(context);
+      final allowed = await ref.read(nip46PushProvider).requestPermission();
+      if (!context.mounted) return;
+      ref.invalidate(nip46PushPermissionProvider);
+      if (!allowed) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Notifications are off for Symudol. Turn them on in iOS '
+              'Settings, then try again.',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    await controller.setNotifyAboutRequests(value);
   }
 
   /// Opens the approval for the pending connection. Also reached from the
@@ -232,6 +278,43 @@ class _BackgroundSwitch extends StatelessWidget {
           'Keeps these connections open while Symudol is in the background. '
           'Requests are only signed while the vault is unlocked: set the '
           'background lock delay to allow it.',
+        ),
+      ),
+    );
+  }
+}
+
+/// Notifies the user about requests that arrive while Symudol is suspended
+/// (#59). Says which relay it adds, as Symudol otherwise uses only the user's
+/// own, and what Diogel learns.
+class _NotifySwitch extends ConsumerWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _NotifySwitch({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final blocked =
+        value &&
+        ref.watch(nip46PushPermissionProvider).value ==
+            Nip46PushPermission.denied;
+    return Card(
+      child: SwitchListTile(
+        key: const Key('nip46NotifyAboutRequests'),
+        value: value,
+        onChanged: onChanged,
+        title: const Text('Notify me about signing requests'),
+        subtitle: Text(
+          blocked
+              ? 'Notifications are off for Symudol in iOS Settings, so none '
+                    'will show.'
+              : "New connections also use Diogel's relay "
+                    '(${Uri.parse(kDiogelRelay).host}), beside your own. It '
+                    "isn't added to your public relay list, and connections "
+                    "you already have don't change. Diogel can see this "
+                    "phone's push token and IP address, and when requests "
+                    'arrive, but not your npub or what you sign.',
         ),
       ),
     );

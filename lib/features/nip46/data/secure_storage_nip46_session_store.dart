@@ -20,6 +20,7 @@ class SecureStorageNip46SessionStore implements Nip46SessionStore {
   // first load with a key, then deleted.
   static const _legacyKey = 'nip46_sessions_v1';
   static const _runInBackgroundKey = 'nip46_run_in_background_v1';
+  static const _notifyKey = 'nip46_notify_about_requests_v1';
 
   // The JSON fields that are encrypted, and the field that holds them.
   static const _secretFields = ['remoteSignerPrivkey', 'pendingSecret'];
@@ -183,6 +184,7 @@ class SecureStorageNip46SessionStore implements Nip46SessionStore {
     await _storage.delete(key: _legacyKey);
     _legacyStored = false;
     await _storage.delete(key: _runInBackgroundKey);
+    await _storage.delete(key: _notifyKey);
   }
 
   @override
@@ -192,6 +194,14 @@ class SecureStorageNip46SessionStore implements Nip46SessionStore {
   @override
   Future<void> setRunInBackground(bool value) =>
       _storage.write(key: _runInBackgroundKey, value: value.toString());
+
+  @override
+  Future<bool> getNotifyAboutRequests() async =>
+      await _storage.read(key: _notifyKey) == 'true';
+
+  @override
+  Future<void> setNotifyAboutRequests(bool value) =>
+      _storage.write(key: _notifyKey, value: value.toString());
 
   Future<void> _write(List<Nip46Session> sessions) async {
     final key = _storageKey;
