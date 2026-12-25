@@ -5,6 +5,8 @@ import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
@@ -31,6 +33,7 @@ Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
     vaultController: vaultController,
     relayService: relayService,
     crypto: crypto,
+    ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
   );
 }
 
@@ -190,6 +193,7 @@ void main() {
     testWidgets('Review request opens it and keeps it pending', (
       tester,
     ) async {
+      await vaultController.createIdentity(displayName: 'Test');
       final controller = _buildController();
       await controller.importNostrconnectToken(_nostrconnect);
       final pending = controller.state.pendingApproval;
@@ -206,6 +210,11 @@ void main() {
       expect(find.text('Approve'), findsOneWidget);
       expect(controller.state.pendingApproval?.id, pending!.id);
 
+      final pubkey = vaultController.state.activeIdentity!.publicKey;
+      ProviderScope.containerOf(tester.element(find.text('Approve')))
+          .read(ownRelayListProvider(pubkey).notifier)
+          .known(const [RelayListEntry('wss://relay.example.com')]);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
 

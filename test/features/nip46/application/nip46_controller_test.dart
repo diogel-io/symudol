@@ -9,6 +9,7 @@ import 'package:symudol/features/nip46/domain/nip46_connection_token.dart';
 import 'package:symudol/features/nip46/domain/nip46_relay_event.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -33,6 +34,8 @@ class _RecordingNotifier implements Nip46Notifier {
 
 void main() {
   late FakeVaultStore vaultStore;
+  // The selected identity's relay list; null while it is not known.
+  List<RelayListEntry>? ownRelays;
   late _RecordingNotifier notifier;
   late VaultController vaultController;
   late FakeNip46RelayService relayService;
@@ -41,6 +44,10 @@ void main() {
   late VaultServiceImpl vaultService;
 
   setUp(() async {
+    ownRelays = const [
+      RelayListEntry('wss://relay.example.com'),
+      RelayListEntry('wss://r.example.com'),
+    ];
     vaultStore = FakeVaultStore();
     vaultService = VaultServiceImpl(vaultStore);
     await vaultService.init();
@@ -55,6 +62,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: crypto,
+      ownRelays: (_) => ownRelays,
       notifier: notifier,
     );
     // Allow the async _initialize() to complete.
@@ -82,6 +90,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: DartNip46Crypto(const DartNostrCryptoService()),
+      ownRelays: (_) => ownRelays,
       requestTimeout: timeout,
       notifier: notifier,
       now: now,
@@ -116,14 +125,71 @@ void main() {
       expect(relayService.connectedSessions, hasLength(1));
     });
 
-    test('custom relays are used', () async {
-      final token = await controller.initiateBunkerSession(
-        ['wss://custom.relay.example'],
+    test('uses the relays in the relay list, read and write ones first', () async {
+      ownRelays = const [
+        RelayListEntry('wss://read.example', write: false),
+        RelayListEntry('wss://both.example'),
+      ];
+      final token = await controller.initiateBunkerSession();
+      expect(token.relays, ['wss://both.example', 'wss://read.example']);
+      expect(controller.state.sessions.single.relays, token.relays);
+    });
+
+    for (final (name, list) in [
+      ('unknown', null),
+      ('empty', const <RelayListEntry>[]),
+    ]) {
+      test('falls back to no relay when the relay list is $name', () async {
+        ownRelays = list;
+        await expectLater(
+          controller.initiateBunkerSession(),
+          throwsA(isA<Nip46NoOwnRelayException>()),
+        );
+        expect(controller.state.sessions, isEmpty);
+        expect(await sessionStore.listSessions(), isEmpty);
+        expect(relayService.connectedSessions, isEmpty);
+      });
+    }
+  });
+
+  group('nostrconnect relays outside the relay list', () {
+    const client =
+        'a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1';
+    const uri =
+        'nostrconnect://$client?secret=s&relay=wss%3A%2F%2FMine.example%2F'
+        '&relay=wss%3A%2F%2Frelay.nsec.app';
+
+    test('are dropped when the connection is approved', () async {
+      ownRelays = const [
+        RelayListEntry('wss://mine.example'),
+        RelayListEntry('wss://unoffered.example'),
+      ];
+      await controller.importNostrconnectToken(uri);
+      await controller.approveConnection();
+
+      final session = controller.state.sessions.single;
+      expect(session.status, Nip46SessionStatus.active);
+      expect(session.relays, ['wss://Mine.example/']);
+      expect((await sessionStore.listSessions()).single.relays, session.relays);
+      expect(relayService.relaysBySession[session.id], session.relays);
+    });
+
+    test('are never opened when the client offers no others', () async {
+      ownRelays = const [RelayListEntry('wss://unoffered.example')];
+      await controller.importNostrconnectToken(uri);
+      await expectLater(
+        controller.approveConnection(),
+        throwsA(isA<Nip46NoOwnRelayException>()),
       );
-      expect(token.relays, ['wss://custom.relay.example']);
-      expect(controller.state.sessions.first.relays, [
-        'wss://custom.relay.example',
-      ]);
+
+      expect(relayService.connectedSessions, isEmpty);
+      expect(relayService.capturedPublishes, isEmpty);
+      // Still waiting, so the user can add a relay and approve, or reject.
+      expect(controller.state.pendingApproval, isNotNull);
+      expect(
+        controller.state.sessions.single.status,
+        Nip46SessionStatus.pending,
+      );
     });
   });
 
@@ -642,7 +708,7 @@ void main() {
       expect(strangerPubkey, isNot(clientPubkey));
     });
 
-    test('switch_relays replies null and keeps the relays', () async {
+    test('switch_relays replies with the connection\'s relays', () async {
       await vaultController.createVault('1234');
       await vaultController.createIdentity();
       final session = await activeBunkerSession();
@@ -651,7 +717,7 @@ void main() {
 
       expect(responses().single, {
         'id': 'switch-1',
-        'result': 'null',
+        'result': jsonEncode(session.relays),
         'error': null,
       });
       expect(controller.state.sessions.single.relays, session.relays);
@@ -1954,6 +2020,7 @@ void main() {
             vaultController: vaultController,
             relayService: relayService,
             crypto: DartNip46Crypto(const DartNostrCryptoService()),
+            ownRelays: (_) => ownRelays,
             notifier: notifier,
           );
 

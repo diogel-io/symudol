@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:symudol/features/profile/domain/profile_relays.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/profile/domain/replaceable_event.dart';
 
@@ -185,6 +186,35 @@ void main() {
       expect(
         () => createdAfter(DateTime.utc(2026, 11, 3, 13), now: now),
         throwsA(isA<ReplaceableEventDateException>()),
+      );
+    });
+  });
+
+  group('remote signing relays', () {
+    test('keep the read and write ones when the list is over the cap', () {
+      final entries = [
+        for (var i = 0; i < maxOwnRelays; i++)
+          RelayListEntry('wss://read$i.example', write: false),
+        const RelayListEntry(a),
+      ];
+      final relays = remoteSigningRelays(entries);
+      expect(relays, hasLength(maxOwnRelays));
+      expect(relays.first, a);
+    });
+
+    test('leave out ws:// relays in release builds', () {
+      const entries = [RelayListEntry('ws://10.0.2.2:7777'), RelayListEntry(a)];
+      expect(remoteSigningRelays(entries, allowInsecure: false), [a]);
+      expect(remoteSigningRelays(entries, allowInsecure: true), hasLength(2));
+    });
+
+    test('match an offered relay however it is written', () {
+      expect(
+        offeredRelaysInList(
+          ['wss://A.example.com/', a, b],
+          const [RelayListEntry(a, write: false)],
+        ),
+        ['wss://A.example.com/'],
       );
     });
   });

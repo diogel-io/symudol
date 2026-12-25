@@ -13,8 +13,10 @@ import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/data/relay_profile_service.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:flutter/material.dart';
@@ -195,6 +197,14 @@ void main() {
     await container
         .read(vaultControllerProvider.notifier)
         .createIdentity(displayName: 'Test');
+    // The relay the connect requests offer is in the identity's relay list.
+    final pubkey = container
+        .read(vaultControllerProvider)
+        .activeIdentity!
+        .publicKey;
+    container.read(ownRelayListProvider(pubkey).notifier).known(const [
+      RelayListEntry('wss://relay.example.com'),
+    ]);
     await tester.pumpAndSettle();
     return container;
   }

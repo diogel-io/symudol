@@ -133,3 +133,34 @@ RelayListEntry _merged(
       : latest.write;
   return read || write ? latest.copyWith(read: read, write: write) : latest;
 }
+
+/// The relays of [entries] a remote signing connection (NIP-46) may use, at
+/// most [maxOwnRelays]. Requests and answers share a relay, so the ones
+/// marked both read and write come first. `ws://` relays are left out unless
+/// [allowInsecure], as in [parseRelayInput].
+List<String> remoteSigningRelays(
+  List<RelayListEntry> entries, {
+  bool allowInsecure = !kReleaseMode,
+}) => [
+  for (final entry in entries)
+    if (entry.read && entry.write) entry.url,
+  for (final entry in entries)
+    if (!entry.read || !entry.write) entry.url,
+].where((url) => allowInsecure || !url.startsWith('ws://'))
+    .take(maxOwnRelays)
+    .toList();
+
+/// The relays of [offered], as the client wrote them, that are also in
+/// [entries]. Every one counts, whatever its markers and past
+/// [maxOwnRelays]: the client already bounds how many there are. A relay
+/// offered twice, written differently, is kept once.
+List<String> offeredRelaysInList(
+  List<String> offered,
+  List<RelayListEntry> entries,
+) {
+  final unused = {for (final entry in entries) entry.url};
+  return [
+    for (final relay in offered)
+      if (unused.remove(normaliseRelayUrl(relay))) relay,
+  ];
+}

@@ -8,6 +8,7 @@ import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
 import 'package:symudol/features/nip46/data/secure_storage_nip46_session_store.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_session_store.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,9 @@ final nip46ControllerProvider =
         vaultController: ref.watch(vaultControllerProvider.notifier),
         relayService: ref.watch(nip46RelayServiceProvider),
         crypto: ref.watch(nip46CryptoProvider),
+        ownRelays: (pubkey) => pubkey == null
+            ? null
+            : ref.read(ownRelayListProvider(pubkey)).knownEntries,
         notifier: background,
         backgroundSupported: ref.watch(nip46BackgroundSupportedProvider),
       );
