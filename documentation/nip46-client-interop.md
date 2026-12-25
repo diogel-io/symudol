@@ -17,12 +17,12 @@ Against the NIP-46 text in the Diogel workspace's NIPs reference (`46.md`):
 | Behaviour | Symudol |
 |---|---|
 | Pairing (#31) | Shows the `bunker://` token as a QR code and as text. Scans a client's `nostrconnect://` QR code with the camera, or takes a pasted URI. Opens from a tapped `nostrconnect:` link on Android and iOS, and on iOS from the Universal Link `https://diogel.io/connect/<client-pubkey>#<params>` (#55); a link that arrives while the vault is locked waits in memory for the unlock. Every route ends at the same approval. A `nostrconnect://` URI's relays must be `wss://` (`ws://` too in debug and profile builds), at most 8, and are opened only once the user approves, so a rejected or ignored link never reaches the network. A URI from a client whose session has answered a request is refused; a new connection from a client whose session was never used replaces that session, since its connect response may not have arrived, but only once the user approves it: a reject or timeout keeps the old session and its grants. |
-| Relays | Only relays in the selected identity's relay list (kind 10002) are used; there are no defaults. A `bunker://` token names up to 8 of them. Of the relays a `nostrconnect://` URI offers, only those in the list are opened, and when none is, the connection can't be approved and the approval says why. The list is looked up when the user taps **Look up my relays**, and kept in memory until Symudol closes. Connections approved before this rule keep their relays until they are revoked and paired again. |
+| Relays | A `bunker://` token names up to 8 relays from the selected identity's relay list (kind 10002); there are no defaults. The list is looked up when the user taps **Look up my relays**, and kept in memory until Symudol closes. A `nostrconnect://` connection uses the relays its URI names, whether or not they are in that list, since the client listens only there; the approval shows them. |
 | `bunker://` connect | Checks the token's secret, asks the user, and replies `ack` to the client's request id. A secret is used once. |
 | `nostrconnect://` connect | Asks the user, then sends a connect response whose `result` is the URI's `secret`, with a fresh request id. |
 | `connect` from an approved client | Replies `ack` without asking again and keeps the session's grants. |
 | Events from any other key | Dropped once the session knows its client. |
-| `switch_relays` | Replies with the session's relays, so a client that offered relays outside the user's list stops using them. |
+| `switch_relays` | Replies with the session's relays. |
 | NIP-42 relay AUTH | Answered with a kind 22242 event signed by the session key, never the user's key. The subscription is renewed, and an event refused with `auth-required:` is sent again. |
 | `auth_url` challenges | Not sent. They are for signers that authenticate the user elsewhere; Symudol asks in the app. |
 | Subscriptions | The first subscription asks for kind 24133 events since five minutes before the session was last used (or connected, or created). Each refresh and reconnect closes the old subscription and asks since five minutes before the last subscription the relay confirmed with `EOSE`. A subscription sent to a dead socket confirms nothing, so it does not move the cursor. After AUTH, the subscription starts again from the first cursor. |
@@ -47,7 +47,7 @@ git rev-parse --short HEAD
 ```
 
 Create a vault with a throwaway identity, and give it a relay list (Accounts, then the identity's
-relays) that includes a relay each client offers in its `nostrconnect://` URI. Never use a real key or a real account for these checks.
+relays), which a `bunker://` token needs. Never use a real key or a real account for these checks.
 
 Use each client on the web, in a desktop browser, with a fresh profile.
 
@@ -75,7 +75,7 @@ Run each check with each client, and record pass, fail or not supported.
    events for that long, so record the relay. Second, approve a request and background Symudol at
    once: the client still receives the response.
 6. **`switch_relays`.** If the client sends it after connecting, the session keeps working on the
-   relays the approval said would be used, and the client drops any others it offered.
+   same relays.
 7. **Relay AUTH.** Pair using a relay that requires NIP-42 AUTH for kind 24133. Pairing and
    requests work, and the relay sees the session key in the AUTH event.
 8. **Logout.** Log out of the client. If it sends `logout`, the session disappears from Symudol.

@@ -42,13 +42,13 @@ Decision records:
 
 ### NIP-46: remote clients over relays
 
-[NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md) lets a client on another
-device ask Symudol to sign over Nostr relays. To connect, give the client a `bunker://` token
-from Symudol, or paste the `nostrconnect://` URI the client shows. A connection uses only relays in
-the identity's own relay list: Symudol has no default relays for it, and a client that offers none
-of the user's relays can't be connected. Connections are approved, listed
-and revoked under **Settings → Remote Signer (NIP-46)**. A request that the connection's
-remembered permissions don't cover waits for the user's review.
+[NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md) lets a client on another device
+ask Symudol to sign over Nostr relays. To connect, give the client a `bunker://` token from
+Symudol, or paste the `nostrconnect://` URI the client shows. The token uses the relays in the
+identity's own relay list, with no defaults; a `nostrconnect://` connection uses the relays the
+client's code names. Connections are approved, listed and revoked under **Settings → Remote Signer
+(NIP-46)**. A request that the connection's remembered permissions don't cover waits for the user's
+review.
 
 ## Requirements
 

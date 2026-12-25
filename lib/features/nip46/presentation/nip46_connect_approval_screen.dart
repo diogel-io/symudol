@@ -3,10 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:symudol/app/route_pop.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
-import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/theme/tokens.dart';
-import '../application/nip46_controller.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
@@ -81,13 +79,6 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
       );
     }
 
-    final canConnect =
-        session.initiatedBy != Nip46ConnectionInitiator.nostrconnect ||
-        offeredRelaysInList(
-          session.relays,
-          watchOwnRelays(ref) ?? const [],
-        ).isNotEmpty;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Remote Signer Request'),
@@ -118,19 +109,9 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
             ),
             _ActionBar(
               // Something to remember: a broad sign_event is never kept (#28).
-              canApprove: canConnect,
               canRemember: session.requestedScopes.any((s) => !s.isBroad),
-              onApprove: (timeframe) async {
-                final messenger = ScaffoldMessenger.of(context);
-                try {
-                  await controller.approveConnection(timeframe: timeframe);
-                } on Nip46NoOwnRelayException catch (error) {
-                  // The relay list changed as the user tapped.
-                  messenger.showSnackBar(
-                    SnackBar(content: Text(error.toString())),
-                  );
-                }
-              },
+              onApprove: (timeframe) =>
+                  controller.approveConnection(timeframe: timeframe),
               onReject: () => controller.rejectConnection(),
               isLoading: state.isLoading,
             ),
@@ -274,8 +255,6 @@ class _IdentitySection extends ConsumerWidget {
   }
 }
 
-/// The relays the connection will use: those the client offers that are also
-/// in the user's relay list. A bunker connection already uses only those.
 class _RelaysSection extends StatelessWidget {
   final Nip46Session session;
   const _RelaysSection({required this.session});
@@ -283,45 +262,16 @@ class _RelaysSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Relays',
+          'Relays (${session.relays.length})',
           style: Theme.of(
             context,
           ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
-        if (session.initiatedBy == Nip46ConnectionInitiator.nostrconnect) ...[
-          const Nip46RelayNote('This client offers:'),
-          for (final relay in session.relays) Nip46RelayRow(relay),
-          const SizedBox(height: 8),
-          Nip46OwnRelays(
-            builder: (context, own) {
-              final used = offeredRelaysInList(session.relays, own);
-              if (used.isEmpty) {
-                return const Nip46RelayNote(
-                  "None of these is in your relay list, so Symudol can't "
-                  'connect. Add one of them to your relay list, or have the '
-                  'client use one of your relays.',
-                  key: Key('nip46NoSharedRelay'),
-                  isError: true,
-                );
-              }
-              return Column(
-                key: const Key('nip46UsedRelays'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Nip46RelayNote(
-                    'Symudol will use only those in your relay list:',
-                  ),
-                  for (final relay in used) Nip46RelayRow(relay),
-                ],
-              );
-            },
-          ),
-        ] else
-          for (final relay in session.relays) Nip46RelayRow(relay),
+        for (final relay in session.relays) Nip46RelayRow(relay),
       ],
     );
   }
@@ -378,15 +328,12 @@ class _PermissionsSection extends StatelessWidget {
 }
 
 class _ActionBar extends StatefulWidget {
-  // False until a relay of the user's own can carry the connection.
-  final bool canApprove;
   final bool canRemember;
   final ValueChanged<ApprovalTimeframe> onApprove;
   final VoidCallback onReject;
   final bool isLoading;
 
   const _ActionBar({
-    required this.canApprove,
     required this.canRemember,
     required this.onApprove,
     required this.onReject,
@@ -425,7 +372,7 @@ class _ActionBarState extends State<_ActionBar> {
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton(
-                  onPressed: widget.isLoading || !widget.canApprove
+                  onPressed: widget.isLoading
                       ? null
                       : () => widget.onApprove(
                           widget.canRemember
