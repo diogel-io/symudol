@@ -5,6 +5,7 @@ import 'package:symudol/features/nip46/data/dart_nip46_relay_service.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background_task.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
+import 'package:symudol/features/nip46/data/method_channel_nip46_push.dart';
 import 'package:symudol/features/nip46/data/secure_storage_nip46_session_store.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_session_store.dart';
@@ -19,6 +20,7 @@ import 'nip46_background.dart';
 import 'nip46_controller.dart';
 import 'nip46_feature.dart';
 import 'nip46_link_handler.dart';
+import 'nip46_push.dart';
 
 final nip46RelayServiceProvider = Provider<Nip46RelayService>((ref) {
   final service = DartNip46RelayService();
@@ -47,6 +49,14 @@ final nip46BackgroundTaskProvider = Provider<Nip46BackgroundTask>(
   (ref) => defaultTargetPlatform == TargetPlatform.iOS
       ? const MethodChannelNip46BackgroundTask()
       : const NoopNip46BackgroundTask(),
+);
+
+/// iOS notifications about waiting requests (#53). A no-op on Android, which
+/// keeps its own connection.
+final nip46PushProvider = Provider<Nip46Push>(
+  (ref) => defaultTargetPlatform == TargetPlatform.iOS
+      ? const MethodChannelNip46Push()
+      : const NoopNip46Push(),
 );
 
 /// nostrconnect: links from other apps (#31). Never has a link where nothing

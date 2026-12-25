@@ -19,6 +19,8 @@ import 'package:symudol/app/app.dart';
 import 'package:symudol/features/accounts/presentation/widgets/create_identity_dialog.dart';
 import 'package:symudol/features/accounts/presentation/widgets/identity_tile.dart';
 import 'package:symudol/features/navigation/presentation/main_navigation_screen.dart';
+import 'package:symudol/features/nip46/application/nip46_push.dart';
+import 'package:symudol/features/nip46/data/method_channel_nip46_push.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
 import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
@@ -44,6 +46,14 @@ void main() {
 
   tearDownAll(() async {
     await SecureStorageVaultStore().clearAll();
+  });
+
+  // Asking for a token would show nothing, but a simulator may not get one.
+  testWidgets('iOS answers whether notifications are allowed', (_) async {
+    expect(
+      await const MethodChannelNip46Push().permission(),
+      Nip46PushPermission.notAsked,
+    );
   });
 
   testWidgets(
