@@ -16,8 +16,8 @@ List<RelayListEntry>? watchOwnRelays(WidgetRef ref) {
   return ref.watch(ownRelayListProvider(identity.publicKey)).knownEntries;
 }
 
-/// Gets the selected identity's relay list, the only relays a connection may
-/// use, and shows [builder]'s result once it holds any. The lookup names the
+/// Gets the selected identity's relay list, the only relays a bunker://
+/// token may name, and shows [builder]'s result once it holds any. The lookup names the
 /// relays it asks and runs only when the user taps (diogel-io/symudol#83).
 class Nip46OwnRelays extends ConsumerWidget {
   const Nip46OwnRelays({super.key, required this.builder});
@@ -73,7 +73,7 @@ class Nip46OwnRelays extends ConsumerWidget {
       OwnRelayListPhase.loaded when list.entries.isEmpty => [
         const Nip46RelayNote(
           'This identity has no relay list. Add the relays you want to use, '
-          'then connect.',
+          'then generate a token.',
           isError: true,
         ),
         Align(
@@ -108,7 +108,7 @@ class Nip46OwnRelays extends ConsumerWidget {
   }
 
   String _lookupNote(String? asked) {
-    const rule = 'Symudol connects only through relays in your relay list.';
+    const rule = 'The token uses only relays in your relay list.';
     if (asked == null) return '$rule Reading your relay settings…';
     return '$rule To find it, Symudol will ask $asked. They will see this '
         'public key and your IP address.';

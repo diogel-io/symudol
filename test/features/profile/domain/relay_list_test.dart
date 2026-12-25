@@ -207,15 +207,5 @@ void main() {
       expect(remoteSigningRelays(entries, allowInsecure: false), [a]);
       expect(remoteSigningRelays(entries, allowInsecure: true), hasLength(2));
     });
-
-    test('match an offered relay however it is written', () {
-      expect(
-        offeredRelaysInList(
-          ['wss://A.example.com/', a, b],
-          const [RelayListEntry(a, write: false)],
-        ),
-        ['wss://A.example.com/'],
-      );
-    });
   });
 }
