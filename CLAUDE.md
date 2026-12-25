@@ -44,6 +44,8 @@ The vault holds identities and is the gate for everything else. `VaultState` is 
 
 Biometric unlock (#23) is an opt-in second wrap of the DEK under an Android Keystore key that needs a strong biometric for each use (`BiometricVault.kt` on the `io.diogel.symudol/biometric` channel, `PlatformBiometricVault` in Dart). `MainActivity` is a `FlutterFragmentActivity` for `BiometricPrompt`. The PIN is needed to turn it on, after a restart, and 72 h after the last PIN check (`documentation/biometric-unlock.md`).
 
+The selected identity is `active_identity_id` in secure storage, never cached. `VaultServiceImpl.activeIdentity` is a copy for the UI, set from storage on unlock and `listIdentities`, and empty while locked; every use of a key checks storage first.
+
 `DiogelApp` (`lib/app/app.dart`) owns two independent session timers, both set in Settings:
 - **inactivity timeout** — after N minutes with no user interaction while foregrounded, calls `VaultController.expireSession()` (state `SessionExpired`); 0 disables it
 - **background lock delay** — locks after the app is backgrounded for N minutes (0 = immediate, -1 = never while running); the same deadline is passed to native code with `setLockDeadline`
