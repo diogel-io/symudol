@@ -50,12 +50,7 @@ of these:
   Safari.
 
 Symudol asks for its PIN if it's locked, then shows the connection for the user to approve. After
-approval it sends the `connect` reply.
-
-Symudol uses only the relays you offer that are also in the user's own relay list (NIP-65 kind
-10002), and can't connect when there are none. Offer relays from the user's list when you know
-it, or let the user choose, and listen on every relay you offer. Send `switch_relays` once
-connected: the answer is the relays Symudol kept.
+approval it sends the `connect` reply to your relays.
 
 The user can also pair the other way: Symudol shows a `bunker://` token and QR code under
 Settings → Remote Signer (NIP-46) → New connection → Generate bunker:// token, which they paste or

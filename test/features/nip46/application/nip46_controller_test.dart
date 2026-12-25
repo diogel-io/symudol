@@ -152,45 +152,25 @@ void main() {
     }
   });
 
-  group('nostrconnect relays outside the relay list', () {
+  // The client listens only on the relays in its code.
+  test('a nostrconnect connection uses the relays in the code, whatever the '
+      'relay list says', () async {
     const client =
         'a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1';
-    const uri =
-        'nostrconnect://$client?secret=s&relay=wss%3A%2F%2FMine.example%2F'
-        '&relay=wss%3A%2F%2Frelay.nsec.app';
-
-    test('are dropped when the connection is approved', () async {
-      ownRelays = const [
-        RelayListEntry('wss://mine.example'),
-        RelayListEntry('wss://unoffered.example'),
-      ];
-      await controller.importNostrconnectToken(uri);
+    for (final list in [null, const [RelayListEntry('wss://mine.example')]]) {
+      ownRelays = list;
+      await controller.importNostrconnectToken(
+        'nostrconnect://$client?secret=s&relay=wss%3A%2F%2Fone.example'
+        '&relay=wss%3A%2F%2Ftwo.example',
+      );
       await controller.approveConnection();
 
       final session = controller.state.sessions.single;
       expect(session.status, Nip46SessionStatus.active);
-      expect(session.relays, ['wss://Mine.example/']);
-      expect((await sessionStore.listSessions()).single.relays, session.relays);
+      expect(session.relays, ['wss://one.example', 'wss://two.example']);
       expect(relayService.relaysBySession[session.id], session.relays);
-    });
-
-    test('are never opened when the client offers no others', () async {
-      ownRelays = const [RelayListEntry('wss://unoffered.example')];
-      await controller.importNostrconnectToken(uri);
-      await expectLater(
-        controller.approveConnection(),
-        throwsA(isA<Nip46NoOwnRelayException>()),
-      );
-
-      expect(relayService.connectedSessions, isEmpty);
-      expect(relayService.capturedPublishes, isEmpty);
-      // Still waiting, so the user can add a relay and approve, or reject.
-      expect(controller.state.pendingApproval, isNotNull);
-      expect(
-        controller.state.sessions.single.status,
-        Nip46SessionStatus.pending,
-      );
-    });
+      await controller.revokeSession(session.id);
+    }
   });
 
   group('importNostrconnectToken', () {

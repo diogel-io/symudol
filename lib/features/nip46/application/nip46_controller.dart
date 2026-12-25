@@ -108,8 +108,8 @@ class Nip46IdentityRefusal {
 
 const Object _sentinel = Object();
 
-/// No relay in the selected identity's relay list can carry the connection:
-/// the list is unknown or empty, or the client offered none of its relays.
+/// The selected identity's relay list is unknown, or has no relay a bunker://
+/// token can use.
 class Nip46NoOwnRelayException implements Exception {
   const Nip46NoOwnRelayException();
 
@@ -143,7 +143,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   final Nip46Notifier _notifier;
 
   /// The relay list of an identity's public key, or null while it is not
-  /// known. Every connection uses these relays only; Symudol has no defaults.
+  /// known. A bunker:// token names these relays only; Symudol has no
+  /// defaults. A nostrconnect connection uses the client's relays instead,
+  /// since those are the ones it listens on.
   final List<RelayListEntry>? Function(String? identityPubkey) _ownRelays;
   final DateTime Function() _now;
   final Random _random;
@@ -338,27 +340,17 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   ///
   /// The connection stays with the active identity: it is never answered for
   /// another one.
-  ///
-  /// A nostrconnect connection keeps only the client's relays that are in the
-  /// identity's relay list. Throws [Nip46NoOwnRelayException], leaving the
-  /// approval waiting, when none is.
   Future<void> approveConnection({
     ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final pending = state.pendingApproval;
     if (pending == null) return;
 
-    // Read once, so the relays are those of the identity it is kept to.
-    final identity = _vaultService.activeIdentity?.publicKey;
-    final relays = pending.initiatedBy == Nip46ConnectionInitiator.nostrconnect
-        ? offeredRelaysInList(pending.relays, _ownRelays(identity) ?? const [])
-        : pending.relays;
-    if (relays.isEmpty) throw const Nip46NoOwnRelayException();
-
     _connectApprovalTimer?.cancel();
     _connectApprovalTimer = null;
     final replaces = _replacedOnApproval[pending.id] ?? const <String>[];
 
+    final identity = _vaultService.activeIdentity?.publicKey;
     final expiresAt = _expiresAtFor(timeframe);
     final grants = [
       if (identity != null && timeframe != ApprovalTimeframe.justOnce)
@@ -373,7 +365,6 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     ].where((grant) => grant.isRememberable).toList();
 
     final approved = pending.copyWith(
-      relays: relays,
       status: Nip46SessionStatus.active,
       requestedScopes: const [],
       grants: grants,
@@ -1483,9 +1474,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
         case Nip46Method.switchRelays:
           // The signer chooses the relays, and the client moves to the list
-          // it answers with (NIP-46). A nostrconnect client may have offered
-          // relays outside the user's list, which approval dropped, so this
-          // is how it learns to stop using them.
+          // it answers with (NIP-46). This is the session's list, which also
+          // corrects a client that still uses relays the session dropped when
+          // approval kept only those in the user's relay list (PR 199).
           await _publishResponse(
             session: session,
             requestId: request.id,
