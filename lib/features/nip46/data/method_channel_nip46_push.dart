@@ -29,9 +29,13 @@ class MethodChannelNip46Push implements Nip46Push {
       await _invoke<bool>('requestPermission') ?? false;
 
   @override
-  Future<String?> register() => _invoke<String>(
-    'register',
-  ).timeout(registerTimeout, onTimeout: () => null);
+  Future<String?> register() => _invoke<String>('register').timeout(
+    registerTimeout,
+    onTimeout: () {
+      diogelLog('NIP-46 push: iOS gave no token in time');
+      return null;
+    },
+  );
 
   @override
   Future<void> unregister() => _invoke<void>('unregister');
