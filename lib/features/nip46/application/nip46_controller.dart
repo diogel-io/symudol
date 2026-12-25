@@ -142,9 +142,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   final Nip46ApprovalPolicy _approvalPolicy;
   final Nip46Notifier _notifier;
 
-  /// The selected identity's relay list, or null while it is not known.
-  /// Every connection uses these relays only; Symudol has no defaults.
-  final List<RelayListEntry>? Function() _ownRelays;
+  /// The relay list of an identity's public key, or null while it is not
+  /// known. Every connection uses these relays only; Symudol has no defaults.
+  final List<RelayListEntry>? Function(String? identityPubkey) _ownRelays;
   final DateTime Function() _now;
   final Random _random;
 
@@ -190,7 +190,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     required VaultController vaultController,
     required Nip46RelayService relayService,
     required DartNip46Crypto crypto,
-    required List<RelayListEntry>? Function() ownRelays,
+    required List<RelayListEntry>? Function(String? identityPubkey) ownRelays,
     Nip46ApprovalPolicy approvalPolicy = const Nip46ApprovalPolicy(),
     Nip46Notifier notifier = const NoopNip46Notifier(),
     DateTime Function()? now,
@@ -218,7 +218,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// request, on the relays in the selected identity's relay list. Throws
   /// [Nip46NoOwnRelayException] when there are none to use.
   Future<Nip46BunkerToken> initiateBunkerSession() async {
-    final sessionRelays = remoteSigningRelays(_ownRelays() ?? const []);
+    final sessionRelays = remoteSigningRelays(
+      _ownRelays(_vaultService.activeIdentity?.publicKey) ?? const [],
+    );
     if (sessionRelays.isEmpty) throw const Nip46NoOwnRelayException();
     final sessionPrivkey = _generatePrivkey();
     final pubkey = _crypto.derivePublicKey(sessionPrivkey);
@@ -346,8 +348,10 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     final pending = state.pendingApproval;
     if (pending == null) return;
 
+    // Read once, so the relays are those of the identity it is kept to.
+    final identity = _vaultService.activeIdentity?.publicKey;
     final relays = pending.initiatedBy == Nip46ConnectionInitiator.nostrconnect
-        ? offeredRelaysInList(pending.relays, _ownRelays() ?? const [])
+        ? offeredRelaysInList(pending.relays, _ownRelays(identity) ?? const [])
         : pending.relays;
     if (relays.isEmpty) throw const Nip46NoOwnRelayException();
 
@@ -355,7 +359,6 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     _connectApprovalTimer = null;
     final replaces = _replacedOnApproval[pending.id] ?? const <String>[];
 
-    final identity = _vaultService.activeIdentity?.publicKey;
     final expiresAt = _expiresAtFor(timeframe);
     final grants = [
       if (identity != null && timeframe != ApprovalTimeframe.justOnce)

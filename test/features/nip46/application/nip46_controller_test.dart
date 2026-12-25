@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/nip46/application/nip46_background.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
@@ -10,6 +9,7 @@ import 'package:symudol/features/nip46/domain/nip46_connection_token.dart';
 import 'package:symudol/features/nip46/domain/nip46_relay_event.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -62,7 +62,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: crypto,
-      ownRelays: () => ownRelays,
+      ownRelays: (_) => ownRelays,
       notifier: notifier,
     );
     // Allow the async _initialize() to complete.
@@ -90,7 +90,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: DartNip46Crypto(const DartNostrCryptoService()),
-      ownRelays: () => ownRelays,
+      ownRelays: (_) => ownRelays,
       requestTimeout: timeout,
       notifier: notifier,
       now: now,
@@ -2020,7 +2020,7 @@ void main() {
             vaultController: vaultController,
             relayService: relayService,
             crypto: DartNip46Crypto(const DartNostrCryptoService()),
-            ownRelays: () => ownRelays,
+            ownRelays: (_) => ownRelays,
             notifier: notifier,
           );
 

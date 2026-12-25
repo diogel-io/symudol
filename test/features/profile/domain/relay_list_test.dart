@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:symudol/features/profile/domain/profile_relays.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/profile/domain/replaceable_event.dart';
 
@@ -190,6 +191,17 @@ void main() {
   });
 
   group('remote signing relays', () {
+    test('keep the read and write ones when the list is over the cap', () {
+      final entries = [
+        for (var i = 0; i < maxOwnRelays; i++)
+          RelayListEntry('wss://read$i.example', write: false),
+        const RelayListEntry(a),
+      ];
+      final relays = remoteSigningRelays(entries);
+      expect(relays, hasLength(maxOwnRelays));
+      expect(relays.first, a);
+    });
+
     test('leave out ws:// relays in release builds', () {
       const entries = [RelayListEntry('ws://10.0.2.2:7777'), RelayListEntry(a)];
       expect(remoteSigningRelays(entries, allowInsecure: false), [a]);

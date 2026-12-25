@@ -1,15 +1,15 @@
 import 'package:dart_nostr/dart_nostr.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
-import 'package:symudol/features/profile/application/own_relay_list.dart';
-import 'package:symudol/features/profile/application/profile_providers.dart';
-import 'package:symudol/features/profile/data/relay_profile_service.dart';
-import 'package:symudol/features/profile/domain/profile_network_settings.dart';
-import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connect_approval_screen.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/application/profile_providers.dart';
+import 'package:symudol/features/profile/data/relay_profile_service.dart';
+import 'package:symudol/features/profile/domain/profile_network_settings.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/theme/tokens.dart';
@@ -35,7 +35,7 @@ class _RecordingController extends Nip46Controller {
         vaultController: vault,
         relayService: FakeNip46RelayService(),
         crypto: DartNip46Crypto(const DartNostrCryptoService()),
-        ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
+        ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
       );
 
   final List<ApprovalTimeframe> approvedWith = [];
@@ -58,7 +58,7 @@ Nip46Controller _buildController() {
     vaultController: VaultController(vaultService),
     relayService: FakeNip46RelayService(),
     crypto: DartNip46Crypto(const DartNostrCryptoService()),
-    ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
+    ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
   );
 }
 

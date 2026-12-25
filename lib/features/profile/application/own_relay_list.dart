@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../vault/application/vault_providers.dart';
 import '../../vault/domain/vault_state.dart';
-import '../data/relay_profile_service.dart';
 import '../domain/relay_list.dart';
 import 'profile_providers.dart';
 
@@ -19,6 +18,10 @@ class OwnRelayList {
 
   /// The relays listed, once [phase] is loaded; empty when no list exists.
   final List<RelayListEntry> entries;
+
+  /// [entries], or null while the list is not known.
+  List<RelayListEntry>? get knownEntries =>
+      phase == OwnRelayListPhase.loaded ? entries : null;
 }
 
 /// The relay list of a hex public key, which decides the relays its remote
@@ -60,7 +63,8 @@ class OwnRelayListNotifier extends Notifier<OwnRelayList> {
           .read(relayProfileServiceProvider)
           .fetchRelayList(pubkeyHex);
       next = OwnRelayList(OwnRelayListPhase.loaded, lookup.entries);
-    } on ProfileFetchException {
+    } catch (_) {
+      // Whatever failed, the user can try again.
       next = const OwnRelayList(OwnRelayListPhase.failed);
     }
     if (ref.mounted && changes == _changes) state = next;

@@ -64,12 +64,9 @@ final nip46ControllerProvider =
         vaultController: ref.watch(vaultControllerProvider.notifier),
         relayService: ref.watch(nip46RelayServiceProvider),
         crypto: ref.watch(nip46CryptoProvider),
-        ownRelays: () {
-          final identity = ref.read(vaultControllerProvider).activeIdentity;
-          if (identity == null) return null;
-          final list = ref.read(ownRelayListProvider(identity.publicKey));
-          return list.phase == OwnRelayListPhase.loaded ? list.entries : null;
-        },
+        ownRelays: (pubkey) => pubkey == null
+            ? null
+            : ref.read(ownRelayListProvider(pubkey)).knownEntries,
         notifier: background,
         backgroundSupported: ref.watch(nip46BackgroundSupportedProvider),
       );

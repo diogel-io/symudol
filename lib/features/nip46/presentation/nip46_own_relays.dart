@@ -13,8 +13,7 @@ import 'package:symudol/theme/tokens.dart';
 List<RelayListEntry>? watchOwnRelays(WidgetRef ref) {
   final identity = ref.watch(vaultControllerProvider).activeIdentity;
   if (identity == null) return null;
-  final list = ref.watch(ownRelayListProvider(identity.publicKey));
-  return list.phase == OwnRelayListPhase.loaded ? list.entries : null;
+  return ref.watch(ownRelayListProvider(identity.publicKey)).knownEntries;
 }
 
 /// Gets the selected identity's relay list, the only relays a connection may

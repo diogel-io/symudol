@@ -1,5 +1,3 @@
-import 'package:symudol/features/profile/application/own_relay_list.dart';
-import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_feature.dart';
@@ -7,6 +5,8 @@ import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
@@ -33,7 +33,7 @@ Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
     vaultController: vaultController,
     relayService: relayService,
     crypto: crypto,
-    ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
+    ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
   );
 }
 

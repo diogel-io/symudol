@@ -6,6 +6,7 @@ import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/theme/tokens.dart';
+import '../application/nip46_controller.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
@@ -119,8 +120,17 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
               // Something to remember: a broad sign_event is never kept (#28).
               canApprove: canConnect,
               canRemember: session.requestedScopes.any((s) => !s.isBroad),
-              onApprove: (timeframe) =>
-                  controller.approveConnection(timeframe: timeframe),
+              onApprove: (timeframe) async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await controller.approveConnection(timeframe: timeframe);
+                } on Nip46NoOwnRelayException catch (error) {
+                  // The relay list changed as the user tapped.
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(error.toString())),
+                  );
+                }
+              },
               onReject: () => controller.rejectConnection(),
               isLoading: state.isLoading,
             ),

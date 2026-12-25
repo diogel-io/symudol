@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/domain/profile_network_settings.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
-import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
@@ -74,7 +74,7 @@ void main() {
       vaultController: vaultController,
       relayService: FakeNip46RelayService(),
       crypto: const DartNip46Crypto(DartNostrCryptoService()),
-      ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
+      ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
     );
     await tester.pumpWidget(
       ProviderScope(

@@ -6,6 +6,7 @@ import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/data/relay_profile_service.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'package:symudol/features/vault/domain/vault_state.dart';
 
 import '../../../fakes/fake_profile_relay_client.dart';
 import '../../../fakes/fake_vault_store.dart';
@@ -65,4 +66,42 @@ void main() {
 
     expect(list().entries, [saved]);
   });
+
+  test('a lookup that fails can be tried again', () async {
+    relays.failRelays.add('wss://purplepag.es');
+    await notifier().load();
+    expect(list().phase, OwnRelayListPhase.failed);
+    expect(list().knownEntries, isNull);
+
+    relays.failRelays.clear();
+    await notifier().load();
+    expect(list().knownEntries, [listed]);
+  });
+
+  test('is forgotten when the vault is wiped', () async {
+    final source = NotifierProvider<_Vault, VaultState>(_Vault.new);
+    final wiped = ProviderContainer(
+      overrides: [
+        vaultStateProvider.overrideWith((ref) => ref.watch(source)),
+      ],
+    );
+    addTearDown(wiped.dispose);
+    wiped.listen(ownRelayListProvider(pubkey), (_, _) {});
+    wiped.read(ownRelayListProvider(pubkey).notifier).known(const [saved]);
+
+    wiped.read(source.notifier).wipe();
+    await wiped.pump();
+
+    expect(
+      wiped.read(ownRelayListProvider(pubkey)).phase,
+      OwnRelayListPhase.notLoaded,
+    );
+  });
+}
+
+class _Vault extends Notifier<VaultState> {
+  @override
+  VaultState build() => const VaultLocked();
+
+  void wipe() => state = const NoVault();
 }
