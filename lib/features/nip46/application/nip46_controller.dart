@@ -15,6 +15,7 @@ import 'package:symudol/features/vault/domain/vault_service.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:state_notifier/state_notifier.dart';
 
+import '../../profile/domain/relay_list.dart';
 import '../data/dart_nip46_crypto.dart';
 import '../data/dart_nip46_relay_service.dart';
 import '../data/nip46_token_codec.dart';
@@ -107,11 +108,16 @@ class Nip46IdentityRefusal {
 
 const Object _sentinel = Object();
 
+/// No relay in the selected identity's relay list can carry the connection:
+/// the list is unknown or empty, or the client offered none of its relays.
+class Nip46NoOwnRelayException implements Exception {
+  const Nip46NoOwnRelayException();
+
+  @override
+  String toString() => 'No relay in your relay list can be used.';
+}
+
 class Nip46Controller extends StateNotifier<Nip46State> {
-  static const List<String> defaultRelays = [
-    'wss://relay.damus.io',
-    'wss://nos.lol',
-  ];
   static const int _maxDedupCacheSize = 512;
   static const Duration defaultRequestTimeout = Duration(seconds: 60);
   static const Duration _connectTimeout = Duration(seconds: 120);
@@ -135,6 +141,10 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   final DartNip46Crypto _crypto;
   final Nip46ApprovalPolicy _approvalPolicy;
   final Nip46Notifier _notifier;
+
+  /// The selected identity's relay list, or null while it is not known.
+  /// Every connection uses these relays only; Symudol has no defaults.
+  final List<RelayListEntry>? Function() _ownRelays;
   final DateTime Function() _now;
   final Random _random;
 
@@ -180,6 +190,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     required VaultController vaultController,
     required Nip46RelayService relayService,
     required DartNip46Crypto crypto,
+    required List<RelayListEntry>? Function() ownRelays,
     Nip46ApprovalPolicy approvalPolicy = const Nip46ApprovalPolicy(),
     Nip46Notifier notifier = const NoopNip46Notifier(),
     DateTime Function()? now,
@@ -192,6 +203,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
         _vaultController = vaultController,
         _relayService = relayService,
         _crypto = crypto,
+        _ownRelays = ownRelays,
         _approvalPolicy = approvalPolicy,
         _notifier = notifier,
         _now = now ?? DateTime.now,
@@ -202,9 +214,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
   // ── public API ─────────────────────────────────────────────────────────────
 
-  /// Generates a bunker:// token and starts waiting for a client connect request.
-  Future<Nip46BunkerToken> initiateBunkerSession([List<String>? relays]) async {
-    final sessionRelays = relays ?? defaultRelays;
+  /// Generates a bunker:// token and starts waiting for a client connect
+  /// request, on the relays in the selected identity's relay list. Throws
+  /// [Nip46NoOwnRelayException] when there are none to use.
+  Future<Nip46BunkerToken> initiateBunkerSession() async {
+    final sessionRelays = remoteSigningRelays(_ownRelays() ?? const []);
+    if (sessionRelays.isEmpty) throw const Nip46NoOwnRelayException();
     final sessionPrivkey = _generatePrivkey();
     final pubkey = _crypto.derivePublicKey(sessionPrivkey);
     final token = Nip46TokenCodec.generateBunkerToken(
@@ -321,11 +336,20 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   ///
   /// The connection stays with the active identity: it is never answered for
   /// another one.
+  ///
+  /// A nostrconnect connection keeps only the client's relays that are in the
+  /// identity's relay list. Throws [Nip46NoOwnRelayException], leaving the
+  /// approval waiting, when none is.
   Future<void> approveConnection({
     ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
     final pending = state.pendingApproval;
     if (pending == null) return;
+
+    final relays = pending.initiatedBy == Nip46ConnectionInitiator.nostrconnect
+        ? offeredRelaysInList(pending.relays, _ownRelays() ?? const [])
+        : pending.relays;
+    if (relays.isEmpty) throw const Nip46NoOwnRelayException();
 
     _connectApprovalTimer?.cancel();
     _connectApprovalTimer = null;
@@ -346,6 +370,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     ].where((grant) => grant.isRememberable).toList();
 
     final approved = pending.copyWith(
+      relays: relays,
       status: Nip46SessionStatus.active,
       requestedScopes: const [],
       grants: grants,
@@ -1454,15 +1479,14 @@ class Nip46Controller extends StateNotifier<Nip46State> {
           );
 
         case Nip46Method.switchRelays:
-          // The signer chooses the relays, and the reply is its updated list,
-          // or null when nothing changes (NIP-46). Symudol has no relay
-          // preference of its own yet, so the session's relays stand. When
-          // it does, save the new list, move the session with
-          // _relayService.updateSessionRelays, then reply with the list.
+          // The signer chooses the relays, and the client moves to the list
+          // it answers with (NIP-46). A nostrconnect client may have offered
+          // relays outside the user's list, which approval dropped, so this
+          // is how it learns to stop using them.
           await _publishResponse(
             session: session,
             requestId: request.id,
-            result: jsonEncode(null),
+            result: jsonEncode(session.relays),
             usesNip04: usesNip04,
           );
 

@@ -9,6 +9,7 @@ import '../data/profile_relay_client.dart';
 import '../data/relay_profile_service.dart';
 import '../domain/relay_list.dart';
 import '../domain/replaceable_event.dart';
+import 'own_relay_list.dart';
 import 'profile_providers.dart';
 
 /// Where the relay list editor stands.
@@ -145,6 +146,7 @@ class RelayListEditorNotifier extends Notifier<RelayListEditorState> {
     }
     if (!ref.mounted) return;
     final relays = lookup.entries;
+    ref.read(ownRelayListProvider(pubkeyHex).notifier).known(relays);
     state = RelayListEditorState(
       phase: lookup.found
           ? RelayListEditorPhase.editing
@@ -366,6 +368,7 @@ class RelayListEditorNotifier extends Notifier<RelayListEditorState> {
         'Try again.${publishFailureReason(results)}',
       );
     }
+    ref.read(ownRelayListProvider(pubkeyHex).notifier).known(prepared.relays);
     return results;
   }
 }

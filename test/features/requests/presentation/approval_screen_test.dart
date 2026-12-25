@@ -1,3 +1,4 @@
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
@@ -114,6 +115,7 @@ class _RecordingNip46Controller extends Nip46Controller {
          sessionStore: FakeNip46SessionStore(),
          relayService: FakeNip46RelayService(),
          crypto: const DartNip46Crypto(DartNostrCryptoService()),
+         ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
        );
 
   final List<String> approved = [];

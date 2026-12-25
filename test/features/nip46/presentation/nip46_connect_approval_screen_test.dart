@@ -1,3 +1,10 @@
+import 'package:dart_nostr/dart_nostr.dart';
+import 'package:symudol/app/utils/concurrency_utils.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/application/profile_providers.dart';
+import 'package:symudol/features/profile/data/relay_profile_service.dart';
+import 'package:symudol/features/profile/domain/profile_network_settings.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
@@ -14,18 +21,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../fakes/fake_nip46_session_store.dart';
+import '../../../fakes/fake_profile_network_store.dart';
+import '../../../fakes/fake_profile_relay_client.dart';
 import '../../../fakes/fake_vault_store.dart';
 import '../data/fake_nip46_relay_service.dart';
 
 /// Records the timeframe the connect approval is given (#28).
 class _RecordingController extends Nip46Controller {
-  _RecordingController(VaultServiceImpl vaultService)
+  _RecordingController(VaultServiceImpl vaultService, VaultController vault)
     : super(
         sessionStore: FakeNip46SessionStore([]),
         vaultService: vaultService,
-        vaultController: VaultController(vaultService),
+        vaultController: vault,
         relayService: FakeNip46RelayService(),
         crypto: DartNip46Crypto(const DartNostrCryptoService()),
+        ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
       );
 
   final List<ApprovalTimeframe> approvedWith = [];
@@ -48,8 +58,34 @@ Nip46Controller _buildController() {
     vaultController: VaultController(vaultService),
     relayService: FakeNip46RelayService(),
     crypto: DartNip46Crypto(const DartNostrCryptoService()),
+    ownRelays: () => const [RelayListEntry('wss://relay.example.com')],
   );
 }
+
+/// A vault with a selected identity, whose relay list decides the relays.
+Future<(VaultServiceImpl, VaultController)> _vaultWithIdentity() async {
+  ConcurrencyUtils.useSynchronousTasks = true;
+  addTearDown(() => ConcurrencyUtils.useSynchronousTasks = false);
+  final service = VaultServiceImpl(FakeVaultStore());
+  await service.createVault('123456');
+  await service.createIdentity(displayName: 'Test');
+  final controller = VaultController(service);
+  await controller.initialize();
+  await controller.unlock('123456');
+  return (service, controller);
+}
+
+NostrEvent _relayListEvent(String author, List<String> relays) => NostrEvent(
+  id: 'list',
+  kind: 10002,
+  content: '',
+  sig: 'sig',
+  pubkey: author,
+  createdAt: DateTime.fromMillisecondsSinceEpoch(10000),
+  tags: [
+    for (final relay in relays) ['r', relay],
+  ],
+);
 
 void main() {
   // Remote Signer can open this after the request has ended, for example
@@ -96,6 +132,117 @@ void main() {
 
   // The permissions a client asks for are listed, and remembered only for
   // the timeframe the user picks (#28).
+  group('relays', () {
+    late FakeProfileRelayClient lookups;
+    late String pubkey;
+
+    /// Opens the approval of a client offering relay.example.com and
+    /// relay.nsec.app, for an identity whose relay list holds [own].
+    Future<_RecordingController> pumpRelays(
+      WidgetTester tester,
+      List<String>? own,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final (service, vault) = await _vaultWithIdentity();
+      pubkey = vault.state.activeIdentity!.publicKey;
+      lookups = FakeProfileRelayClient();
+      if (own != null) {
+        lookups.held['wss://purplepag.es'] = [_relayListEvent(pubkey, own)];
+      }
+      final controller = _RecordingController(service, vault);
+      await controller.importNostrconnectToken(
+        '$_nostrconnect&relay=wss%3A%2F%2Frelay.nsec.app',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            nip46ControllerProvider.overrideWith((ref) => controller),
+            vaultControllerProvider.overrideWith((ref) => vault),
+            relayProfileServiceProvider.overrideWithValue(
+              RelayProfileService(client: lookups),
+            ),
+            profileNetworkStoreProvider.overrideWithValue(
+              FakeProfileNetworkStore(ProfileNetworkSettings.defaults()),
+            ),
+          ],
+          child: const MaterialApp(home: Nip46ConnectApprovalScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
+    bool canApprove(WidgetTester tester) =>
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Approve'))
+            .onPressed !=
+        null;
+
+    Future<void> lookUp(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('nip46LookUpRelays')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('are looked up only when asked, then only shared ones used', (
+      tester,
+    ) async {
+      final controller = await pumpRelays(tester, ['wss://relay.example.com']);
+
+      expect(lookups.queries, isEmpty);
+      expect(find.textContaining('purplepag.es'), findsOneWidget);
+      expect(canApprove(tester), isFalse);
+
+      await lookUp(tester);
+
+      expect(lookups.queries.single.author, pubkey);
+      final used = find.byKey(const Key('nip46UsedRelays'));
+      expect(
+        find.descendant(of: used, matching: find.text('wss://relay.example.com')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: used, matching: find.text('wss://relay.nsec.app')),
+        findsNothing,
+      );
+      expect(canApprove(tester), isTrue);
+      await controller.rejectConnection();
+    });
+
+    testWidgets('that are all outside the list refuse the connection', (
+      tester,
+    ) async {
+      final controller = await pumpRelays(tester, ['wss://mine.example.com']);
+      await lookUp(tester);
+
+      expect(find.byKey(const Key('nip46NoSharedRelay')), findsOneWidget);
+      expect(canApprove(tester), isFalse);
+      await controller.rejectConnection();
+    });
+
+    testWidgets('with no relay list offer to set one up', (tester) async {
+      final controller = await pumpRelays(tester, null);
+      await lookUp(tester);
+
+      expect(find.byKey(const Key('nip46SetUpRelays')), findsOneWidget);
+      expect(canApprove(tester), isFalse);
+      await controller.rejectConnection();
+    });
+
+    testWidgets('that cannot be looked up can be tried again', (tester) async {
+      final controller = await pumpRelays(tester, ['wss://relay.example.com']);
+      lookups.failRelays.add('wss://purplepag.es');
+      await lookUp(tester);
+      expect(canApprove(tester), isFalse);
+
+      lookups.failRelays.clear();
+      await lookUp(tester);
+      expect(canApprove(tester), isTrue);
+      await controller.rejectConnection();
+    });
+  });
+
   group('requested permissions (#28)', () {
     Future<_RecordingController> pumpRequest(
       WidgetTester tester,
@@ -105,9 +252,8 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
-      final controller = _RecordingController(
-        VaultServiceImpl(FakeVaultStore()),
-      );
+      final (service, vault) = await _vaultWithIdentity();
+      final controller = _RecordingController(service, vault);
       await controller.importNostrconnectToken(
         '$_nostrconnect&perms=${Uri.encodeComponent(perms)}',
       );
@@ -115,11 +261,21 @@ void main() {
         ProviderScope(
           overrides: [
             nip46ControllerProvider.overrideWith((ref) => controller),
-            vaultStoreProvider.overrideWithValue(FakeVaultStore()),
+            vaultControllerProvider.overrideWith((ref) => vault),
+            profileNetworkStoreProvider.overrideWithValue(
+              FakeProfileNetworkStore(ProfileNetworkSettings.defaults()),
+            ),
           ],
           child: const MaterialApp(home: Nip46ConnectApprovalScreen()),
         ),
       );
+      ProviderScope.containerOf(
+            tester.element(find.byType(Nip46ConnectApprovalScreen)),
+          )
+          .read(
+            ownRelayListProvider(vault.state.activeIdentity!.publicKey).notifier,
+          )
+          .known(const [RelayListEntry('wss://relay.example.com')]);
       await tester.pump();
       return controller;
     }
@@ -201,7 +357,7 @@ void main() {
         final text = tester.widget<Text>(find.text(heading));
         expect(text.style?.color, DiogelColors.textSecondary, reason: heading);
       }
-      final relays = tester.widget<Text>(find.textContaining('Relays ('));
+      final relays = tester.widget<Text>(find.text('Relays'));
       expect(relays.style?.color, DiogelColors.textSecondary);
       await controller.rejectConnection();
     });

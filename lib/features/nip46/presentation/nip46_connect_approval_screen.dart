@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:symudol/app/route_pop.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
 import 'package:symudol/theme/tokens.dart';
 import '../application/nip46_providers.dart';
@@ -10,6 +11,7 @@ import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'nip46_identity.dart';
+import 'nip46_own_relays.dart';
 
 // The open approval, so a link and the Connections screen don't both push
 // it (#31).
@@ -78,6 +80,13 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
       );
     }
 
+    final canConnect =
+        session.initiatedBy != Nip46ConnectionInitiator.nostrconnect ||
+        offeredRelaysInList(
+          session.relays,
+          watchOwnRelays(ref) ?? const [],
+        ).isNotEmpty;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Remote Signer Request'),
@@ -108,6 +117,7 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
             ),
             _ActionBar(
               // Something to remember: a broad sign_event is never kept (#28).
+              canApprove: canConnect,
               canRemember: session.requestedScopes.any((s) => !s.isBroad),
               onApprove: (timeframe) =>
                   controller.approveConnection(timeframe: timeframe),
@@ -254,6 +264,8 @@ class _IdentitySection extends ConsumerWidget {
   }
 }
 
+/// The relays the connection will use: those the client offers that are also
+/// in the user's relay list. A bunker connection already uses only those.
 class _RelaysSection extends StatelessWidget {
   final Nip46Session session;
   const _RelaysSection({required this.session});
@@ -261,37 +273,45 @@ class _RelaysSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Relays (${session.relays.length})',
+          'Relays',
           style: Theme.of(
             context,
           ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
-        for (final relay in session.relays)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.cell_tower,
-                  size: 14,
-                  color: DiogelColors.textTertiary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    relay,
-                    style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+        if (session.initiatedBy == Nip46ConnectionInitiator.nostrconnect) ...[
+          const Nip46RelayNote('This client offers:'),
+          for (final relay in session.relays) Nip46RelayRow(relay),
+          const SizedBox(height: 8),
+          Nip46OwnRelays(
+            builder: (context, own) {
+              final used = offeredRelaysInList(session.relays, own);
+              if (used.isEmpty) {
+                return const Nip46RelayNote(
+                  "None of these is in your relay list, so Symudol can't "
+                  'connect. Add one of them to your relay list, or have the '
+                  'client use one of your relays.',
+                  key: Key('nip46NoSharedRelay'),
+                  isError: true,
+                );
+              }
+              return Column(
+                key: const Key('nip46UsedRelays'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Nip46RelayNote(
+                    'Symudol will use only those in your relay list:',
                   ),
-                ),
-              ],
-            ),
+                  for (final relay in used) Nip46RelayRow(relay),
+                ],
+              );
+            },
           ),
+        ] else
+          for (final relay in session.relays) Nip46RelayRow(relay),
       ],
     );
   }
@@ -348,12 +368,15 @@ class _PermissionsSection extends StatelessWidget {
 }
 
 class _ActionBar extends StatefulWidget {
+  // False until a relay of the user's own can carry the connection.
+  final bool canApprove;
   final bool canRemember;
   final ValueChanged<ApprovalTimeframe> onApprove;
   final VoidCallback onReject;
   final bool isLoading;
 
   const _ActionBar({
+    required this.canApprove,
     required this.canRemember,
     required this.onApprove,
     required this.onReject,
@@ -392,7 +415,7 @@ class _ActionBarState extends State<_ActionBar> {
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton(
-                  onPressed: widget.isLoading
+                  onPressed: widget.isLoading || !widget.canApprove
                       ? null
                       : () => widget.onApprove(
                           widget.canRemember

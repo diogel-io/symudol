@@ -188,4 +188,22 @@ void main() {
       );
     });
   });
+
+  group('remote signing relays', () {
+    test('leave out ws:// relays in release builds', () {
+      const entries = [RelayListEntry('ws://10.0.2.2:7777'), RelayListEntry(a)];
+      expect(remoteSigningRelays(entries, allowInsecure: false), [a]);
+      expect(remoteSigningRelays(entries, allowInsecure: true), hasLength(2));
+    });
+
+    test('match an offered relay however it is written', () {
+      expect(
+        offeredRelaysInList(
+          ['wss://A.example.com/', b],
+          const [RelayListEntry(a, write: false)],
+        ),
+        ['wss://A.example.com/'],
+      );
+    });
+  });
 }
