@@ -22,6 +22,8 @@ import 'package:symudol/features/navigation/presentation/main_navigation_screen.
 import 'package:symudol/features/nip46/application/nip46_push.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_push.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/unlock/presentation/unlock_vault_screen.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/data/install_marker.dart';
@@ -126,8 +128,17 @@ void main() {
       await _pumpUntil(tester, find.byType(Nip46ConnectionsScreen));
       // Let the page finish sliding in before tapping its app bar.
       await tester.pump(const Duration(seconds: 1));
+      // The token names relays from the identity's relay list. Give it one
+      // here: a new identity has none, and a lookup would need the network.
+      container.read(ownRelayListProvider(identity.publicKey).notifier).known(
+        const [RelayListEntry('wss://relay.example.com')],
+      );
       await tester.tap(find.byTooltip('New connection'));
-      await _pumpUntil(tester, find.text('Generate bunker:// token'));
+      await _pumpUntil(tester, find.text('wss://relay.example.com'));
+      // Let the sheet finish sliding up, then bring the button into view.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.ensureVisible(find.text('Generate bunker:// token'));
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Generate bunker:// token'));
       await _pumpUntil(tester, find.byKey(const Key('nip46BunkerQrCode')));
       expect(find.textContaining('bunker://'), findsWidgets);
