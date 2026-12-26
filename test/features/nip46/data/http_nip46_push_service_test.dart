@@ -88,6 +88,11 @@ void main() {
       ['u', 'https://push.example.com/v1/unregister'],
       ['method', 'POST'],
     ]);
+    expect(authorization()['pubkey'], session.remoteSignerPubkey);
+    expect(
+      '${authorization()}',
+      isNot(contains(session.identityPubkey!)),
+    );
   });
 
   test('every other answer is a refusal, not an exception', () async {

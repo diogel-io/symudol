@@ -23,17 +23,17 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
     final showBackgroundSwitch = ref.watch(nip46BackgroundSupportedProvider);
     // iOS only (#59).
     final showNotifySwitch = ref.watch(nip46PushSupportedProvider);
+    final notifySwitch = _NotifySwitch(
+      value: state.notifyAboutRequests,
+      onChanged: (value) => _setNotify(context, ref, value),
+    );
     final settings = [
       if (showBackgroundSwitch)
         _BackgroundSwitch(
           value: state.runInBackground,
           onChanged: (value) => _setRunInBackground(context, ref, value),
         ),
-      if (showNotifySwitch)
-        _NotifySwitch(
-          value: state.notifyAboutRequests,
-          onChanged: (value) => _setNotify(context, ref, value),
-        ),
+      if (showNotifySwitch) notifySwitch,
     ];
 
     // Navigate to approval screen when a session is pending approval.
@@ -118,7 +118,7 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
                     // with it on can notify.
                     if (showNotifySwitch) ...[
                       const SizedBox(height: 32),
-                      settings.last,
+                      notifySwitch,
                     ],
                   ],
                 ),
@@ -185,8 +185,8 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
     bool value,
   ) async {
     final controller = ref.read(nip46ControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
     if (value) {
-      final messenger = ScaffoldMessenger.of(context);
       final allowed = await ref.read(nip46PushProvider).requestPermission();
       if (!context.mounted) return;
       ref.invalidate(nip46PushPermissionProvider);
@@ -202,7 +202,13 @@ class Nip46ConnectionsScreen extends ConsumerWidget {
         return;
       }
     }
-    await controller.setNotifyAboutRequests(value);
+    if (!await controller.setNotifyAboutRequests(value)) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the setting, so it has not changed.'),
+        ),
+      );
+    }
   }
 
   /// Opens the approval for the pending connection. Also reached from the

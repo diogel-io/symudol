@@ -15,6 +15,7 @@ import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -128,6 +129,15 @@ final nip46ControllerProvider =
           relay: kDiogelRelay,
         );
         ref.onDispose(controller.addListener(registration.update));
+        // The phone may be online again, or notifications allowed in iOS
+        // Settings.
+        final lifecycle = AppLifecycleListener(
+          onResume: () {
+            ref.invalidate(nip46PushPermissionProvider);
+            registration.retry();
+          },
+        );
+        ref.onDispose(lifecycle.dispose);
         ref.listen(vaultControllerProvider, (previous, next) {
           if (next.vaultState is VaultUnlocked &&
               previous?.vaultState is! VaultUnlocked) {

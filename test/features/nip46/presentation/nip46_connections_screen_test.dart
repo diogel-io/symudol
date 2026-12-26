@@ -26,11 +26,14 @@ import '../../../fakes/fake_nip46_session_store.dart';
 late VaultServiceImpl vaultService;
 late VaultController vaultController;
 
-Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
+Nip46Controller _buildController({
+  List<Nip46Session> sessions = const [],
+  FakeNip46SessionStore? store,
+}) {
   final relayService = FakeNip46RelayService();
   final crypto = DartNip46Crypto(const DartNostrCryptoService());
   return Nip46Controller(
-    sessionStore: FakeNip46SessionStore(List.of(sessions)),
+    sessionStore: store ?? FakeNip46SessionStore(List.of(sessions)),
     vaultService: vaultService,
     vaultController: vaultController,
     relayService: relayService,
@@ -381,6 +384,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(isOn(tester), isTrue);
       expect(push.calls, ['requestPermission']);
+
+      // Turning it off asks iOS nothing.
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(push.calls, ['requestPermission']);
+    });
+
+    testWidgets('says when it could not be saved', (tester) async {
+      final store = FakeNip46SessionStore()..failNotifySaves = true;
+      await tester.pumpWidget(
+        _buildSubject(_buildController(store: store), push: FakeNip46Push()),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(find.textContaining('Could not save'), findsOneWidget);
     });
 
     testWidgets('stays off when the user refuses notifications', (

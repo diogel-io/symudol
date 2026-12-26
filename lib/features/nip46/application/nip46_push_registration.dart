@@ -24,7 +24,8 @@ abstract interface class Nip46PushService {
 /// Diogel's relay is registered. One is removed as soon as it is revoked, and
 /// all of them when the setting is turned off or the vault is wiped. The
 /// service drops a registration that isn't refreshed for 30 days, so [refresh]
-/// runs after each unlock.
+/// runs after each unlock. What failed is tried again by [retry], when Symudol
+/// comes back to the foreground.
 class Nip46PushRegistration {
   Nip46PushRegistration({
     required Nip46Push push,
@@ -45,8 +46,12 @@ class Nip46PushRegistration {
   Map<String, Nip46Session> _wanted = const {};
 
   /// Revoked connections the service couldn't be told about, tried again by
-  /// [refresh]. Lost when Symudol closes; the service then drops them itself.
+  /// [refresh] and [retry]. Lost when Symudol closes; the service then drops them itself.
   final Map<String, Nip46Session> _unremoved = {};
+
+  /// Whether the last registration of some connection failed: no token, no
+  /// answer, or notifications turned off in iOS Settings.
+  bool _incomplete = false;
 
   // One job at a time, so a removal can't overtake the registration it undoes.
   Future<void> _queue = Future.value();
@@ -85,8 +90,14 @@ class Nip46PushRegistration {
     if (!_on) return;
     _run(() async {
       await _remove(_unremoved.values.toList());
+      _incomplete = false;
       await _register(_wanted.values.toList());
     });
+  }
+
+  /// Runs [refresh] if something failed last time.
+  void retry() {
+    if (_incomplete || _unremoved.isNotEmpty) refresh();
   }
 
   /// Completes when the work asked for so far is done.
@@ -102,14 +113,18 @@ class Nip46PushRegistration {
     // Turned off in iOS Settings: notifications would never show, so the
     // service has no need to keep watching.
     if (await _push.permission() != Nip46PushPermission.allowed) {
+      _incomplete = true;
       return _remove(sessions);
     }
     final token = await _push.register();
-    if (token == null) return;
+    if (token == null) {
+      _incomplete = true;
+      return;
+    }
     for (final session in sessions) {
       // Revoked, or turned off, while this waited.
       if (!_wanted.containsKey(session.id)) continue;
-      await _service.register(session, token);
+      if (!await _service.register(session, token)) _incomplete = true;
     }
   }
 

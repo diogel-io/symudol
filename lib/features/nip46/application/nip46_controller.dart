@@ -703,15 +703,17 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// follows the state to register or remove the connections.
   ///
   /// Saved first: a phone still registered after a restart, with the switch
-  /// showing off, would be worse than a switch that doesn't move.
-  Future<void> setNotifyAboutRequests(bool value) async {
+  /// showing off, would be worse than a switch that doesn't move. Returns
+  /// whether it was saved.
+  Future<bool> setNotifyAboutRequests(bool value) async {
     try {
       await _sessionStore.setNotifyAboutRequests(value);
     } catch (e) {
       diogelLog('Nip46Controller: could not save notifications', error: e);
-      return;
+      return false;
     }
     if (mounted) state = state.copyWith(notifyAboutRequests: value);
+    return true;
   }
 
   /// Whether going to the background should start the service.

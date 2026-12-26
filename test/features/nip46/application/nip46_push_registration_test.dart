@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
@@ -156,6 +157,44 @@ void main() {
     expect(service.calls, ['register a late']);
   });
 
+  test('retry tries again only after a failure', () async {
+    await update([_session('a')]);
+    registration.retry();
+    await registration.idle;
+    expect(service.calls, ['register a token']);
+
+    service.accepts = false;
+    registration.refresh();
+    await registration.idle;
+    service
+      ..accepts = true
+      ..calls.clear();
+    registration
+      ..retry()
+      ..retry();
+    await registration.idle;
+    registration.retry();
+    await registration.idle;
+    expect(service.calls, everyElement('register a token'));
+    expect(service.calls, hasLength(2));
+  });
+
+  test('retry registers once iOS Settings allows notifications', () async {
+    push.allowed = Nip46PushPermission.denied;
+    await update([_session('a')]);
+    service.calls.clear();
+    push.allowed = Nip46PushPermission.allowed;
+    registration.retry();
+    await registration.idle;
+    expect(service.calls, ['register a token']);
+  });
+
+  test('a connection with a new client is registered again', () async {
+    await update([_session('a')]);
+    await update([_session('a', client: 'c2')]);
+    expect(service.calls, ['register a token', 'register a token']);
+  });
+
   group('in the app', () {
     late ProviderContainer container;
     late FakeNip46SessionStore store;
@@ -210,6 +249,19 @@ void main() {
         container.read(nip46ControllerProvider).notifyAboutRequests,
         isFalse,
       );
+    });
+
+    test('coming back to the foreground tries again', () async {
+      service.accepts = false;
+      await start();
+      service
+        ..accepts = true
+        ..calls.clear();
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await pumpEventQueue();
+      expect(service.calls, ['register a token', 'register b token']);
     });
 
     test('registers nothing in a build without notifications', () async {
