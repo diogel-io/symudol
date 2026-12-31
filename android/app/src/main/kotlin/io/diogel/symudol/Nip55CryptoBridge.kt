@@ -46,11 +46,15 @@ object Nip55CryptoBridge {
      * Set the active identity's keys. Called from Flutter via MethodChannel
      * when the vault is unlocked. [privateKey] is copied: the caller should
      * zero its own array.
+     *
+     * A lock deadline already set stays: an unlock that finishes in the background sets it just
+     * before or after the key, in either order (GHSA-r5rw-vx4p-jj56). Returning to the
+     * foreground removes it ([clearLockDeadline]), as does a lock ([clearActiveKey]).
      */
     fun setActiveKey(privateKey: ByteArray, publicKey: String, localId: String) {
         require(privateKey.size == 32) { "privateKey must be 32 bytes" }
         synchronized(lock) {
-            clearLocked()
+            clearKeyLocked()
             this.privateKey = privateKey.copyOf()
             this.publicKey = publicKey
             this.localId = localId
@@ -118,10 +122,14 @@ object Nip55CryptoBridge {
     }
 
     private fun clearLocked() {
+        clearKeyLocked()
+        lockAtMs = null
+    }
+
+    private fun clearKeyLocked() {
         privateKey?.fill(0)
         privateKey = null
         publicKey = null
         localId = null
-        lockAtMs = null
     }
 }

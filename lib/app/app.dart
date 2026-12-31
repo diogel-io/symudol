@@ -157,15 +157,19 @@ class DiogelAppState extends ConsumerState<DiogelApp>
 
   @visibleForTesting
   void resetInactivityTimerThrottled() {
-    _lastInactivityReset = DateTime.fromMillisecondsSinceEpoch(0);
-    _resetInactivityTimer();
+    _resetInactivityTimer(force: true);
   }
 
   DateTime _lastInactivityReset = DateTime.fromMillisecondsSinceEpoch(0);
 
-  void _resetInactivityTimer() {
+  /// Restarts the inactivity timer. A touch does so at most every 5 s;
+  /// [force] is for anything else, which must not be dropped because the
+  /// user touched the screen just before, as entering the PIN does
+  /// (GHSA-r5rw-vx4p-jj56).
+  void _resetInactivityTimer({bool force = false}) {
     final now = DateTime.now();
-    if (now.difference(_lastInactivityReset) < const Duration(seconds: 5)) {
+    if (!force &&
+        now.difference(_lastInactivityReset) < const Duration(seconds: 5)) {
       return;
     }
     _lastInactivityReset = now;
@@ -374,8 +378,18 @@ class DiogelAppState extends ConsumerState<DiogelApp>
         previous != null &&
         previous.inactivityTimeoutMinutes != next.inactivityTimeoutMinutes;
 
+    // An unlock can finish after Symudol went to the background, as checking
+    // the PIN takes a moment. Leaving found the vault locked and scheduled
+    // nothing, so the background lock starts now (GHSA-r5rw-vx4p-jj56).
+    // After the resume above, so a request waiting for this unlock still
+    // defers it.
+    if (_inBackground) {
+      if (!previousWasUnlocked) _scheduleBackgroundLock();
+      return;
+    }
+
     if (!previousWasUnlocked || timeoutChanged) {
-      _resetInactivityTimer();
+      _resetInactivityTimer(force: true);
     }
   }
 
@@ -474,7 +488,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       _pickingGraceTimer?.cancel();
       _lockDueAfterPick = false;
       // An overdue lock keeps the native deadline, which has passed or
-      // soon will; the next unlock replaces it with the key.
+      // soon will; locking removes it with the key.
       if (!_overdueLockPending) {
         unawaited(ref.read(nip55NativeSyncProvider).clearLockDeadline());
       }
@@ -502,8 +516,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
         unawaited(ref.read(nip46BackgroundProvider).stop());
       }
       // Force reset on resume regardless of throttle
-      _lastInactivityReset = DateTime.fromMillisecondsSinceEpoch(0);
-      _resetInactivityTimer();
+      _resetInactivityTimer(force: true);
     }
   }
 
