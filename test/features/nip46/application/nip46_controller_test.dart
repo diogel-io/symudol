@@ -1200,6 +1200,29 @@ void main() {
           expect(responses().where((r) => r['id'] == 'other-1'), hasLength(1));
         });
 
+        test('a zap event wrapping it is refused (GHSA-m88f-hm7g-65wr)',
+            () async {
+          final self = await unlockKnown();
+          final session = await activeBunkerSession(perms: 'nip44_decrypt');
+
+          await send(
+            session,
+            'decrypt_zap_event',
+            id: 'zap-1',
+            params: [
+              jsonEncode({
+                'kind': 9734,
+                'pubkey': self,
+                'tags': <Object?>[],
+                'content': selfCiphertext(self, 'backup'),
+              }),
+            ],
+          );
+
+          expect(answer('zap-1')['error'], isNotNull);
+          expect('${answer('zap-1')}', isNot(contains('backup')));
+        });
+
         test('approving it with a timeframe answers once and saves no grant',
             () async {
           final self = await unlockKnown();

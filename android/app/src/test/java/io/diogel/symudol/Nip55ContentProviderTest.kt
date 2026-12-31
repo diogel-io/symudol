@@ -385,6 +385,34 @@ class Nip55ContentProviderTest {
     }
 
     @Test
+    fun aZapNeverReadsDataTheAccountEncryptedToItself() {
+        // GHSA-m88f-hm7g-65wr: the caller builds the zap event, so its `p` tag or `pubkey` could
+        // name the account and its content be any self-encrypted data.
+        Nip55ContentProvider.nativeCryptoSound = { true }
+        grants(grant("nip04_encrypt"))
+        val content = query("NIP04_ENCRYPT", "own secret", pubKey, pubKey)!!.row().getValue("result")
+        fun zap(pubkey: String, vararg p: String) = JSONObject()
+            .put("kind", 9734)
+            .put("pubkey", pubkey)
+            .put("content", content)
+            .put("tags", JSONArray().apply { p.forEach { put(JSONArray().put("p").put(it)) } })
+            .toString()
+
+        for (scope in listOf("nip04_decrypt", "nip44_decrypt", "decrypt_zap_event")) {
+            grants(grant(scope))
+            for (event in listOf(
+                zap(pubKey),
+                zap(pubKey.uppercase()),
+                zap(otherPubKey, pubKey),
+                zap(otherPubKey, pubKey.uppercase()),
+                zap(pubKey, pubKey, otherPubKey),
+            )) {
+                assertNull("$scope: $event", query("DECRYPT_ZAP_EVENT", event, "", pubKey))
+            }
+        }
+    }
+
+    @Test
     fun aBridgedAnswerCarriesSignatureResultAndEvent() {
         // sign_message is never native, and a failed self-test sends encryption to Dart too.
         grants(grant("sign_message"), grant("nip44_encrypt"))

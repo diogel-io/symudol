@@ -397,6 +397,23 @@ object Scenarios {
             }
         },
 
+        Scenario("provider_zap_self_decrypt", "Provider: a zap does not read the account's own data", 150_000) {
+            // The client builds the zap event, so it can wrap anything the account encrypted to
+            // itself (GHSA-m88f-hm7g-65wr). The remembered decrypts cover a zap, so only the
+            // refusal of the account as the other party stops this one.
+            val pubkey = requirePubkey() ?: return@Scenario
+            val extras = mapOf("id" to "zap-self", "pubkey" to pubkey, "current_user" to pubkey)
+            launch(Signer.intent("nip04_encrypt", "own data ${now()}", extras)) { code, data ->
+                val ciphertext = answer(code, data)
+                    ?: return@launch fail("nip04_encrypt to self not answered (result code $code)")
+                val zap = Nostr.zapRequest(pubkey, ciphertext, now())
+                query("decrypt_zap_event", arrayOf(zap, "", pubkey)) { answer ->
+                    if (answer is ProviderAnswer.Answered) fail("a zap read data the account encrypted to itself")
+                    else pass("a zap wrapping the account's own data was not answered")
+                }
+            }
+        },
+
         Scenario(
             "intent_sign_message_event_serialisation",
             "Intent: sign_message refuses an event serialisation (#8)",
