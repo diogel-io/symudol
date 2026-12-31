@@ -294,6 +294,21 @@ class VaultController extends StateNotifier<VaultControllerState> {
     }
   }
 
+  /// Locks a vault that opened but could not be read afterwards. The app
+  /// still shows it locked, so nothing else would ever lock it
+  /// (GHSA-qgvj-2c7p-3wm7).
+  Future<void> _lockIfNotShownUnlocked() async {
+    if (_vaultService.state is! VaultUnlocked ||
+        state.vaultState is VaultUnlocked) {
+      return;
+    }
+    await _vaultService.lock();
+    // A new vault: it exists, so setup must not be offered again.
+    if (state.vaultState is NoVault) {
+      state = state.copyWith(storageUnreadable: true);
+    }
+  }
+
   Future<void> createVault(String pin) async {
     state = state.copyWith(isLoading: true, clearFailure: true);
     try {
@@ -301,6 +316,7 @@ class VaultController extends StateNotifier<VaultControllerState> {
       await _refreshState();
     } catch (e) {
       state = state.copyWith(failure: _mapExceptionToFailure(e));
+      await _lockIfNotShownUnlocked();
     } finally {
       state = state.copyWith(isLoading: false);
     }
@@ -323,6 +339,7 @@ class VaultController extends StateNotifier<VaultControllerState> {
           error: refreshError,
           stackTrace: stack,
         );
+        await _lockIfNotShownUnlocked();
       }
       state = state.copyWith(failure: failure);
     } finally {
@@ -350,6 +367,8 @@ class VaultController extends StateNotifier<VaultControllerState> {
         error: e,
         stackTrace: stack,
       );
+      await _lockIfNotShownUnlocked();
+      failure ??= _mapExceptionToFailure(e);
     }
     state = state.copyWith(isLoading: false, failure: failure);
     return failure;

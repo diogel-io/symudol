@@ -53,7 +53,8 @@ class StorageErrorScreen extends ConsumerWidget {
                 Text(
                   'If it never opens, you can erase Symudol and set it up '
                   "again. Any key you haven't backed up elsewhere will be "
-                  'lost.',
+                  "lost. If erasing doesn't work, uninstall Symudol and "
+                  'install it again.',
                   style: textTheme.bodySmall?.copyWith(
                     color: DiogelColors.textSecondary,
                   ),

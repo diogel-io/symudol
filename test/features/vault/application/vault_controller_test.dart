@@ -1,10 +1,25 @@
 import 'package:symudol/features/vault/application/vault_controller.dart';
+import 'package:symudol/features/vault/data/vault_identity_record.dart';
+import 'package:symudol/features/vault/domain/vault_exceptions.dart';
 import 'package:symudol/features/vault/domain/vault_failure.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../fakes/fake_biometric_vault.dart';
 import '../../../fakes/fake_vault_store.dart';
+
+/// Can fail only the read of every identity, which follows an unlock.
+class _UnreadableIdentitiesStore extends FakeVaultStore {
+  bool failIdentities = false;
+
+  @override
+  Future<List<VaultIdentityRecord>> getIdentities() async {
+    if (failIdentities) {
+      throw const VaultStorageException('Simulated readAll error');
+    }
+    return super.getIdentities();
+  }
+}
 
 void main() {
   late FakeVaultStore store;
@@ -23,6 +38,49 @@ void main() {
       expect(controller.state.vaultState, isA<NoVault>());
       expect(controller.state.identities, isEmpty);
       expect(controller.state.activeIdentity, isNull);
+    });
+
+    // The app would show it locked, so no timer would ever lock it
+    // (GHSA-qgvj-2c7p-3wm7).
+    group('a vault that opens but cannot be read is locked again', () {
+      late _UnreadableIdentitiesStore unreadable;
+
+      setUp(() async {
+        unreadable = _UnreadableIdentitiesStore();
+        service = VaultServiceImpl(unreadable);
+        await service.init();
+        controller = VaultController(service);
+      });
+
+      test('after an unlock', () async {
+        await controller.createVault('1234');
+        await controller.lock();
+        unreadable.failIdentities = true;
+
+        await controller.unlock('1234');
+
+        expect(service.state, isA<VaultLocked>());
+        expect(controller.state.vaultState, isA<VaultLocked>());
+        expect(controller.state.failure, isA<SecureStorageFailure>());
+
+        unreadable.failIdentities = false;
+        await controller.unlock('1234');
+        expect(controller.state.vaultState, isA<VaultUnlocked>());
+      });
+
+      test('after it is created, and setup is not offered again', () async {
+        unreadable.failIdentities = true;
+
+        await controller.createVault('1234');
+
+        expect(service.state, isA<VaultLocked>());
+        expect(controller.state.storageUnreadable, isTrue);
+
+        unreadable.failIdentities = false;
+        await controller.initialize();
+        expect(controller.state.vaultState, isA<VaultLocked>());
+        expect(controller.state.storageUnreadable, isFalse);
+      });
     });
 
     test('createVault should transition state to Unlocked', () async {

@@ -33,9 +33,13 @@ class SecureStorageNip55PermissionStore implements Nip55PermissionStore {
     if (_cache != null) return;
     if (_initCompleter != null) return _initCompleter!.future;
 
-    _initCompleter = Completer<void>();
+    // The caller below gets a failure too, so one nobody else awaits is not
+    // an uncaught error.
+    _initCompleter = Completer<void>()..future.ignore();
+    var wasRead = false;
     try {
       final raw = await _storage.read(key: _key);
+      wasRead = true;
       if (raw == null || raw.trim().isEmpty) {
         _cache = [];
       } else {
@@ -71,7 +75,10 @@ class SecureStorageNip55PermissionStore implements Nip55PermissionStore {
       await _nativeSync?.syncGrants(_cache ?? []);
       _initCompleter!.complete();
     } catch (e) {
-      _cache = [];
+      // After a failed read the grants may still be stored: the next call
+      // reads again, and saving one can't overwrite the rest
+      // (GHSA-qgvj-2c7p-3wm7). Grants that can't be parsed are given up.
+      if (wasRead) _cache = [];
       _initCompleter!.completeError(e);
       rethrow;
     } finally {

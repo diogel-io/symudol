@@ -188,16 +188,20 @@ class VaultServiceImpl implements VaultService {
   /// old vault. A vault with no install marker belongs to an earlier
   /// installation and is wiped, as uninstalling does on Android (#51).
   ///
-  /// Runs once per process, only on iOS. Android is never checked: installs
+  /// Runs until it finishes once per process, only on iOS: a check that
+  /// storage cut short runs again when the user tries again
+  /// (GHSA-qgvj-2c7p-3wm7). Android is never checked: installs
   /// from before #51 have no marker and must keep their vault. If the marker
   /// cannot be read, nothing is wiped. If the wipe fails, no marker is made,
   /// so the next launch tries again.
   Future<void> _wipeAfterReinstall() async {
     final marker = _installMarker;
     if (!_detectReinstall || marker == null || _reinstallChecked) return;
-    _reinstallChecked = true;
     try {
-      if (await marker.exists()) return;
+      if (await marker.exists()) {
+        _reinstallChecked = true;
+        return;
+      }
       final hasVault =
           await _store.getWrappedDek() != null ||
           await _store.getKeyEnvelope() != null;
@@ -206,6 +210,7 @@ class VaultServiceImpl implements VaultService {
         await wipe();
       }
       await marker.create();
+      _reinstallChecked = true;
     } catch (e) {
       diogelLog('VaultService: reinstall check did not finish', error: e);
     }
@@ -307,6 +312,18 @@ class VaultServiceImpl implements VaultService {
     final wrappedDek = await ConcurrencyUtils.runTask(
       () => _vaultCryptoService.wrapDek(dek, kek),
     );
+
+    // If the reinstall check never finished there is no marker yet, and the
+    // next launch would take this vault for an earlier installation's.
+    final marker = _installMarker;
+    if (_detectReinstall && marker != null && !_reinstallChecked) {
+      try {
+        await marker.create();
+        _reinstallChecked = true;
+      } catch (e) {
+        diogelLog('VaultService: could not make the marker', error: e);
+      }
+    }
 
     await _store.setKeyEnvelope(
       VaultKeyEnvelope(salt: salt, params: params, wrappedDek: wrappedDek),

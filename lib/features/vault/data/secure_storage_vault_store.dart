@@ -245,8 +245,9 @@ class SecureStorageVaultStore implements VaultStore {
     try {
       await _storage.deleteAll();
     } catch (_) {
-      // Storage that can't be opened can still be erased when the user asks
-      // (GHSA-qgvj-2c7p-3wm7).
+      // Storage whose key is broken can still be erased when the user asks
+      // (GHSA-qgvj-2c7p-3wm7). Other Keystore errors can stop this too; the
+      // storage error screen then points to reinstalling.
       await _storage.deleteAll(aOptions: eraseBrokenStorageOptions);
     }
   }
