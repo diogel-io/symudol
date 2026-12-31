@@ -12,10 +12,12 @@ import '../features/nip55/application/nip55_providers.dart';
 import '../features/nip46/application/nip46_background.dart';
 import '../features/nip46/application/nip46_feature.dart';
 import '../features/nip46/application/nip46_link_handler.dart';
+import '../features/nip46/application/nip46_notification_handler.dart';
 import '../features/nip46/application/nip46_providers.dart';
 import '../features/nip46/presentation/nip46_connect_approval_screen.dart';
 import '../features/nip46/presentation/nip46_identity.dart';
 import '../features/nip46/application/nip46_controller.dart';
+import '../features/requests/application/approval_providers.dart';
 import '../features/vault/application/vault_providers.dart';
 import '../features/vault/application/vault_controller.dart';
 import '../features/vault/domain/vault_state.dart';
@@ -38,6 +40,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
 
   /// nostrconnect: links from other apps (#31).
   Nip46LinkHandler? _nip46Links;
+  Nip46NotificationHandler? _nip46Notifications;
   Timer? _inactivityTimer;
   Timer? _backgroundLockTimer;
 
@@ -85,6 +88,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       // Off Android the NIP-55 gateway is a no-op, so this returns at once (#48).
       ref.read(nip55ControllerProvider.notifier).consumePendingNativeIntent();
       _startNip46Links();
+      _startNip46Notifications();
     });
   }
 
@@ -113,6 +117,23 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       ),
     );
     _nip46Links = handler;
+    unawaited(handler.start());
+  }
+
+  /// Follows taps on notifications, in a build that has them (#62).
+  void _startNip46Notifications() {
+    if (!ref.read(nip46PushSupportedProvider)) return;
+    final handler = Nip46NotificationHandler(
+      notifications: ref.read(nip46NotificationsProvider),
+      isUnlocked: () =>
+          mounted &&
+          ref.read(vaultControllerProvider).vaultState is VaultUnlocked,
+      hasPendingRequest: () => ref.read(hasPendingApprovalProvider),
+      showMessage: (message) => _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text(message)),
+      ),
+    );
+    _nip46Notifications = handler;
     unawaited(handler.start());
   }
 
@@ -151,6 +172,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     _backgroundLockTimer?.cancel();
     _pickingGraceTimer?.cancel();
     _nip46Links?.dispose();
+    _nip46Notifications?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -189,7 +211,8 @@ class DiogelAppState extends ConsumerState<DiogelApp>
   /// Remote Signer being opened first (#29). Never in a build that hides it
   /// (#26), and not with no session, so no relay is opened for nothing.
   Future<void> _startNip46IfConnected() async {
-    if (!ref.read(nip46EnabledProvider) || ref.exists(nip46ControllerProvider)) {
+    if (!ref.read(nip46EnabledProvider) ||
+        ref.exists(nip46ControllerProvider)) {
       return;
     }
     try {
@@ -354,6 +377,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     }
 
     if (!isUnlocked) {
+      _nip46Notifications?.onLocked();
       _cancelLockTimers();
       // Swapping `home` only replaces the root route: anything pushed while
       // unlocked would stay above the unlock screen (#123). A lock overrides
@@ -367,6 +391,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     if (!previousWasUnlocked) {
       unawaited(_startNip46IfConnected());
       unawaited(_nip46Links?.onUnlocked());
+      unawaited(_nip46Notifications?.onShown());
     }
 
     // Handle NIP-55 resume after unlock
@@ -494,6 +519,7 @@ class DiogelAppState extends ConsumerState<DiogelApp>
       // `paused` every connection is replaced, as iOS leaves frozen sockets
       // looking open, unless Android's service kept them alive (#54).
       if (state == AppLifecycleState.resumed) {
+        unawaited(_nip46Notifications?.onShown());
         final force = _pausedSinceResume && !_serviceKeptRelaysAlive;
         _pausedSinceResume = false;
         _serviceKeptRelaysAlive = false;
@@ -519,6 +545,9 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     ref.listen(vaultControllerProvider, _handleVaultControllerChanged);
     ref.listen(nip55ControllerProvider, _handleNip55Changed);
     ref.listen(systemPickerOpenProvider, _handlePickingChanged);
+    ref.listen(hasPendingApprovalProvider, (_, pending) {
+      if (pending) _nip46Notifications?.onRequestPending();
+    });
     ref.listen<Nip46IdentityRefusal?>(
       nip46IdentityRefusalProvider,
       _handleNip46IdentityRefusal,

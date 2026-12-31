@@ -11,6 +11,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -54,6 +55,13 @@ void main() {
       await const MethodChannelNip46Push().permission(),
       Nip46PushPermission.notAsked,
     );
+  });
+
+  // The channel itself: the Dart side answers for a missing one (#62).
+  testWidgets('iOS answers whether a notification was tapped', (_) async {
+    const channel = MethodChannel('io.diogel.symudol/nip46_notifications');
+    expect(await channel.invokeMethod<bool>('takeOpened'), isFalse);
+    await channel.invokeMethod<void>('clear');
   });
 
   testWidgets(

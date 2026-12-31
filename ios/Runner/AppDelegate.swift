@@ -2,6 +2,7 @@ import Flutter
 import LocalAuthentication
 import Security
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -22,10 +23,16 @@ import UIKit
   /// Notification permission and the push token (#53).
   private let pushRegistration = PushRegistration()
 
+  /// Taps on notifications (#62). Held here because iOS keeps its delegate
+  /// weakly.
+  private let notificationTaps = NotificationTaps()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Set before launch ends, or iOS drops the tap that started Symudol.
+    UNUserNotificationCenter.current().delegate = notificationTaps
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -71,6 +78,9 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Nip46Push") {
       pushRegistration.attach(to: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Nip46Notifications") {
+      notificationTaps.attach(to: registrar)
     }
   }
 
