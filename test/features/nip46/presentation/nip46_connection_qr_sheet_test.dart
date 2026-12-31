@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dart_nostr/dart_nostr.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
+import 'package:symudol/features/profile/data/relay_profile_service.dart';
 import 'package:symudol/features/profile/domain/profile_network_settings.dart';
 import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
@@ -19,6 +23,7 @@ import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 
 import '../../../fakes/fake_nip46_session_store.dart';
 import '../../../fakes/fake_profile_network_store.dart';
+import '../../../fakes/fake_profile_relay_client.dart';
 import '../../../fakes/fake_vault_store.dart';
 import '../data/fake_nip46_relay_service.dart';
 
@@ -67,6 +72,8 @@ void main() {
   Future<void> openSheet(
     WidgetTester tester, {
     Nip46QrScanner? scanner,
+    FakeProfileRelayClient? lookups,
+    Future<void>? holdSettings,
   }) async {
     controller = Nip46Controller(
       sessionStore: FakeNip46SessionStore([]),
@@ -82,7 +89,11 @@ void main() {
           nip46ControllerProvider.overrideWith((ref) => controller),
           vaultControllerProvider.overrideWith((ref) => vaultController),
           profileNetworkStoreProvider.overrideWithValue(
-            FakeProfileNetworkStore(ProfileNetworkSettings.defaults()),
+            FakeProfileNetworkStore(ProfileNetworkSettings.defaults())
+              ..hold = holdSettings,
+          ),
+          relayProfileServiceProvider.overrideWithValue(
+            RelayProfileService(client: lookups ?? FakeProfileRelayClient()),
           ),
           nip46QrScannerProvider.overrideWithValue(scanner ?? _FakeScanner()),
         ],
@@ -126,6 +137,94 @@ void main() {
     expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
     expect(find.text('Copy'), findsNothing);
     expect(find.text('Cut'), findsNothing);
+  });
+
+  // A bunker:// token names only relays in the user's own relay list, which
+  // is looked up only when the user asks (#83).
+  group('the relay list a token needs', () {
+    late FakeProfileRelayClient lookups;
+
+    setUp(() => lookups = FakeProfileRelayClient());
+
+    void holdList() {
+      final pubkey = vaultController.state.activeIdentity!.publicKey;
+      lookups.held['wss://purplepag.es'] = [
+        NostrEvent(
+          id: 'list',
+          kind: 10002,
+          content: '',
+          sig: 'sig',
+          pubkey: pubkey,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(10000),
+          tags: const [
+            ['r', 'wss://mine.example.com'],
+          ],
+        ),
+      ];
+    }
+
+    bool canGenerate(WidgetTester tester) =>
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Generate bunker:// token'),
+            )
+            .onPressed !=
+        null;
+
+    Future<void> lookUp(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('nip46LookUpRelays')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is looked up only when asked', (tester) async {
+      holdList();
+      await openSheet(tester, lookups: lookups);
+      expect(lookups.queries, isEmpty);
+      expect(canGenerate(tester), isFalse);
+
+      await lookUp(tester);
+
+      expect(lookups.queries, hasLength(1));
+      expect(find.text('wss://mine.example.com'), findsOneWidget);
+      expect(canGenerate(tester), isTrue);
+    });
+
+    testWidgets('is not looked up before the relays asked are named', (
+      tester,
+    ) async {
+      final settings = Completer<void>();
+      holdList();
+      await openSheet(tester, lookups: lookups, holdSettings: settings.future);
+      await lookUp(tester);
+      expect(lookups.queries, isEmpty);
+
+      settings.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('purplepag.es'), findsOneWidget);
+      await lookUp(tester);
+      expect(canGenerate(tester), isTrue);
+    });
+
+    testWidgets('can be set up when there is none', (tester) async {
+      await openSheet(tester, lookups: lookups);
+      await lookUp(tester);
+
+      expect(find.byKey(const Key('nip46SetUpRelays')), findsOneWidget);
+      expect(canGenerate(tester), isFalse);
+    });
+
+    testWidgets('can be looked up again after a failure', (tester) async {
+      holdList();
+      lookups.failRelays.add('wss://purplepag.es');
+      await openSheet(tester, lookups: lookups);
+      await lookUp(tester);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(canGenerate(tester), isFalse);
+
+      lookups.failRelays.clear();
+      await lookUp(tester);
+      expect(canGenerate(tester), isTrue);
+    });
   });
 
   group('QR codes (#31)', () {
