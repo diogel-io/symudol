@@ -12,7 +12,7 @@ abstract interface class Nip46SessionStore {
   Future<void> saveSession(Nip46Session session);
   Future<void> deleteSession(String id);
 
-  /// Deletes every session and the setting below, and forgets the key.
+  /// Deletes every session and the settings below, and forgets the key.
   Future<void> clearAll();
 
   /// How many sessions are stored. Needs no key, so it works while the vault
@@ -29,6 +29,11 @@ abstract interface class Nip46SessionStore {
   /// the background (#29). False until set; [clearAll] resets it.
   Future<bool> getRunInBackground();
   Future<void> setRunInBackground(bool value);
+
+  /// Whether the user wants a notification when a request arrives while iOS
+  /// has Symudol suspended (#59). False until set; [clearAll] resets it.
+  Future<bool> getNotifyAboutRequests();
+  Future<void> setNotifyAboutRequests(bool value);
 }
 
 /// The sessions' keys can't be read yet: the vault hasn't been unlocked in

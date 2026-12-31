@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_relay_service.dart';
+import 'package:symudol/features/nip46/data/http_nip46_push_service.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background_task.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
@@ -12,7 +13,9 @@ import 'package:symudol/features/nip46/domain/nip46_session_store.dart';
 import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -21,6 +24,7 @@ import 'nip46_controller.dart';
 import 'nip46_feature.dart';
 import 'nip46_link_handler.dart';
 import 'nip46_push.dart';
+import 'nip46_push_registration.dart';
 
 final nip46RelayServiceProvider = Provider<Nip46RelayService>((ref) {
   final service = DartNip46RelayService();
@@ -57,6 +61,20 @@ final nip46PushProvider = Provider<Nip46Push>(
   (ref) => defaultTargetPlatform == TargetPlatform.iOS
       ? const MethodChannelNip46Push()
       : const NoopNip46Push(),
+);
+
+/// Whether iOS lets Symudol show notifications, read when the setting shows.
+final nip46PushPermissionProvider =
+    FutureProvider.autoDispose<Nip46PushPermission>(
+      (ref) => ref.watch(nip46PushProvider).permission(),
+    );
+
+/// Diogel's push service (#59).
+final nip46PushServiceProvider = Provider<Nip46PushService>(
+  (ref) => HttpNip46PushService(
+    baseUrl: kDiogelPushService,
+    crypto: ref.watch(nip46CryptoProvider),
+  ),
 );
 
 /// nostrconnect: links from other apps (#31). Never has a link where nothing
@@ -104,6 +122,29 @@ final nip46ControllerProvider =
         removeListener();
         queue.state = const [];
       });
+      if (ref.watch(nip46PushSupportedProvider)) {
+        final registration = Nip46PushRegistration(
+          push: ref.watch(nip46PushProvider),
+          service: ref.watch(nip46PushServiceProvider),
+          relay: kDiogelRelay,
+        );
+        ref.onDispose(controller.addListener(registration.update));
+        // The phone may be online again, or notifications allowed in iOS
+        // Settings.
+        final lifecycle = AppLifecycleListener(
+          onResume: () {
+            ref.invalidate(nip46PushPermissionProvider);
+            registration.retry();
+          },
+        );
+        ref.onDispose(lifecycle.dispose);
+        ref.listen(vaultControllerProvider, (previous, next) {
+          if (next.vaultState is VaultUnlocked &&
+              previous?.vaultState is! VaultUnlocked) {
+            registration.refresh();
+          }
+        });
+      }
       final refusal = ref.read(nip46IdentityRefusalProvider.notifier);
       ref.onDispose(
         controller.addListener(

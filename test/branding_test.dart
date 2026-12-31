@@ -4,7 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The app is Symudol (#38). "Diogel" is the suite: it stays in identifiers
 /// (`DiogelColors`, `DiogelApp`), the `io.diogel.symudol` id and log tags,
-/// but never in text a user can see.
+/// but never in text a user can see, except where it names who runs the
+/// notification relay and push service: the user has to know that before
+/// agreeing to them (#59).
+const _operator = [
+  "Diogel's relay",
+  'Diogel can see',
+  'kDiogelRelay',
+  'wss://relay.diogel.io',
+  'push.diogel.io',
+];
+
 void main() {
   test('no string literal in lib/ names the app Diogel', () {
     final literal = RegExp(r'''('[^'\n]*'|"[^"\n]*")''');
@@ -16,7 +26,10 @@ void main() {
         final line = lines[i];
         if (line.trimLeft().startsWith('import ')) continue;
         for (final match in literal.allMatches(line)) {
-          final text = match.group(0)!;
+          final text = _operator.fold(
+            match.group(0)!,
+            (text, phrase) => text.replaceAll(phrase, ''),
+          );
           if (!text.contains('Diogel') && !text.contains('diogel')) continue;
           // Log tags and the application id aren't shown to users.
           if (line.contains("name: 'Diogel'")) continue;

@@ -81,12 +81,17 @@ class FakeNip46SessionStore implements Nip46SessionStore {
   }
 
   bool runInBackground = false;
+  bool notifyAboutRequests = false;
+
+  /// Makes saving [notifyAboutRequests] fail.
+  bool failNotifySaves = false;
 
   @override
   Future<void> clearAll() async {
     sessions.clear();
     storageKey = null;
     runInBackground = false;
+    notifyAboutRequests = false;
   }
 
   @override
@@ -94,4 +99,13 @@ class FakeNip46SessionStore implements Nip46SessionStore {
 
   @override
   Future<void> setRunInBackground(bool value) async => runInBackground = value;
+
+  @override
+  Future<bool> getNotifyAboutRequests() async => notifyAboutRequests;
+
+  @override
+  Future<void> setNotifyAboutRequests(bool value) async {
+    if (failNotifySaves) throw StateError('secure storage write failed');
+    notifyAboutRequests = value;
+  }
 }

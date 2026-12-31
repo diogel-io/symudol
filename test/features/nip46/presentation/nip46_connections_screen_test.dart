@@ -2,6 +2,7 @@ import 'package:symudol/app/utils/concurrency_utils.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_feature.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
+import 'package:symudol/features/nip46/application/nip46_push.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
@@ -15,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../fakes/fake_nip46_push.dart';
 import '../../../fakes/fake_vault_store.dart';
 import '../data/fake_nip46_relay_service.dart';
 import '../../../fakes/fake_nip46_session_store.dart';
@@ -24,11 +26,14 @@ import '../../../fakes/fake_nip46_session_store.dart';
 late VaultServiceImpl vaultService;
 late VaultController vaultController;
 
-Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
+Nip46Controller _buildController({
+  List<Nip46Session> sessions = const [],
+  FakeNip46SessionStore? store,
+}) {
   final relayService = FakeNip46RelayService();
   final crypto = DartNip46Crypto(const DartNostrCryptoService());
   return Nip46Controller(
-    sessionStore: FakeNip46SessionStore(List.of(sessions)),
+    sessionStore: store ?? FakeNip46SessionStore(List.of(sessions)),
     vaultService: vaultService,
     vaultController: vaultController,
     relayService: relayService,
@@ -40,12 +45,15 @@ Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
 Widget _buildSubject(
   Nip46Controller controller, {
   bool backgroundSupported = true,
+  FakeNip46Push? push,
 }) {
   return ProviderScope(
     overrides: [
       nip46ControllerProvider.overrideWith((ref) => controller),
       vaultControllerProvider.overrideWith((ref) => vaultController),
       nip46BackgroundSupportedProvider.overrideWithValue(backgroundSupported),
+      nip46PushSupportedProvider.overrideWithValue(push != null),
+      nip46PushProvider.overrideWithValue(push ?? const NoopNip46Push()),
     ],
     child: const MaterialApp(
       home: Nip46ConnectionsScreen(),
@@ -337,6 +345,88 @@ void main() {
       );
       expect(find.text('Pending'), findsOneWidget);
       await controller.rejectConnection();
+    });
+  });
+
+  group('the notification setting (#59)', () {
+    const key = Key('nip46NotifyAboutRequests');
+    bool isOn(WidgetTester tester) =>
+        tester.widget<SwitchListTile>(find.byKey(key)).value;
+
+    testWidgets('is hidden where there are no notifications', (tester) async {
+      await tester.pumpWidget(_buildSubject(_buildController()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(key), findsNothing);
+    });
+
+    testWidgets('is off, and turns on before the first connection', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final push = FakeNip46Push();
+      await tester.pumpWidget(
+        _buildSubject(
+          _buildController(),
+          backgroundSupported: false,
+          push: push,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(push.calls, isEmpty);
+      // The user agrees to a relay that isn't theirs, so it is named.
+      expect(find.textContaining('relay.diogel.io'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isTrue);
+      expect(push.calls, ['requestPermission']);
+
+      // Turning it off asks iOS nothing.
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(push.calls, ['requestPermission']);
+    });
+
+    testWidgets('says when it could not be saved', (tester) async {
+      final store = FakeNip46SessionStore()..failNotifySaves = true;
+      await tester.pumpWidget(
+        _buildSubject(_buildController(store: store), push: FakeNip46Push()),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(find.textContaining('Could not save'), findsOneWidget);
+    });
+
+    testWidgets('stays off when the user refuses notifications', (
+      tester,
+    ) async {
+      final push = FakeNip46Push()..allowed = Nip46PushPermission.denied;
+      await tester.pumpWidget(
+        _buildSubject(_buildController(sessions: [_session()]), push: push),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(isOn(tester), isFalse);
+      expect(find.textContaining('Turn them on in iOS'), findsOneWidget);
+    });
+
+    testWidgets('says when iOS Settings blocks it later', (tester) async {
+      final push = FakeNip46Push()..allowed = Nip46PushPermission.denied;
+      final controller = _buildController();
+      await controller.setNotifyAboutRequests(true);
+      await tester.pumpWidget(_buildSubject(controller, push: push));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('none will show'), findsOneWidget);
     });
   });
 }

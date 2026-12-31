@@ -345,6 +345,12 @@ class DiogelAppState extends ConsumerState<DiogelApp>
         previous.vaultState is! NoVault) {
       ref.invalidate(nip55PermissionControllerProvider);
       _nip46Links?.onVaultWiped();
+      // Here too, not only in Nip46PushRegistration: a wipe from Forgot PIN can
+      // come before any unlock, with no connection's key read to remove it with
+      // (#59).
+      if (ref.read(nip46PushSupportedProvider)) {
+        unawaited(ref.read(nip46PushProvider).unregister());
+      }
     }
 
     if (!isUnlocked) {

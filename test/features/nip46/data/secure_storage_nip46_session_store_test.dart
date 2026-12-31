@@ -201,10 +201,13 @@ void main() {
         await store.saveSession(_session('a'));
         storage.values[_v1] = '[]';
         await store.setRunInBackground(true);
+        await store.setNotifyAboutRequests(true);
+        expect(await store.getNotifyAboutRequests(), isTrue);
 
         await store.clearAll();
 
         expect(storage.values, isEmpty);
+        expect(await store.getNotifyAboutRequests(), isFalse);
         expect(await store.listSessions(), isEmpty);
         await expectLater(
           store.saveSession(_session('b')),

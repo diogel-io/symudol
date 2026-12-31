@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:symudol/features/requests/domain/nostr_event_draft.dart';
 import 'package:symudol/features/requests/domain/signed_nostr_event.dart';
 import 'package:symudol/features/signing/domain/nostr_crypto_service.dart';
@@ -115,6 +117,30 @@ class DartNip46Crypto {
       createdAt: DateTime.now().toUtc(),
     );
     return _crypto.signEvent(privateKeyHex: sessionPrivkey, draft: draft);
+  }
+
+  /// Builds the `Authorization` header (NIP-98, kind 27235) for a request to
+  /// Diogel's push service, signed with the session key, never the user's.
+  String buildHttpAuthorization({
+    required String sessionPrivkey,
+    required Uri url,
+    required String method,
+    List<int>? body,
+  }) {
+    final event = _crypto.signEvent(
+      privateKeyHex: sessionPrivkey,
+      draft: NostrEventDraft(
+        kind: 27235,
+        content: '',
+        tags: [
+          ['u', url.toString()],
+          ['method', method],
+          if (body != null) ['payload', sha256.convert(body).toString()],
+        ],
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+    return 'Nostr ${base64Encode(utf8.encode(jsonEncode(event.toJson())))}';
   }
 
   Nip46Request _parseJson(String plaintext) {
