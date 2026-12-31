@@ -36,6 +36,11 @@ class Nip46Session {
   // Sessions stored before this field existed read as bunker.
   final Nip46ConnectionInitiator initiatedBy;
 
+  /// The public key of the identity this connection was approved with, the
+  /// only one it is answered for. Null until it is approved, and for a
+  /// session stored before this field existed until its next request.
+  final String? identityPubkey;
+
   const Nip46Session({
     required this.id,
     required this.clientPubkey,
@@ -54,6 +59,7 @@ class Nip46Session {
     this.pendingSecret,
     this.usesNip04 = false,
     this.initiatedBy = Nip46ConnectionInitiator.bunker,
+    this.identityPubkey,
   });
 
   Nip46Session copyWith({
@@ -71,6 +77,7 @@ class Nip46Session {
     DateTime? connectedAt,
     Object? pendingSecret = _sentinel,
     bool? usesNip04,
+    String? identityPubkey,
   }) {
     return Nip46Session(
       id: id,
@@ -91,6 +98,7 @@ class Nip46Session {
           pendingSecret == _sentinel ? this.pendingSecret : pendingSecret as String?,
       usesNip04: usesNip04 ?? this.usesNip04,
       initiatedBy: initiatedBy,
+      identityPubkey: identityPubkey ?? this.identityPubkey,
     );
   }
 
@@ -112,6 +120,7 @@ class Nip46Session {
     'pendingSecret': pendingSecret,
     'usesNip04': usesNip04,
     'initiatedBy': initiatedBy.name,
+    'identityPubkey': identityPubkey,
   };
 
   factory Nip46Session.fromJson(Map<String, Object?> json) {
@@ -156,6 +165,7 @@ class Nip46Session {
       usesNip04: json['usesNip04'] as bool? ?? false,
       initiatedBy: Nip46ConnectionInitiator.values.asNameMap()[json['initiatedBy']] ??
           Nip46ConnectionInitiator.bunker,
+      identityPubkey: json['identityPubkey'] as String?,
     );
   }
 }

@@ -5,9 +5,11 @@ import 'package:symudol/features/nip46/data/dart_nip46_relay_service.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background_task.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
+import 'package:symudol/features/nip46/data/method_channel_nip46_push.dart';
 import 'package:symudol/features/nip46/data/secure_storage_nip46_session_store.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
 import 'package:symudol/features/nip46/domain/nip46_session_store.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +20,7 @@ import 'nip46_background.dart';
 import 'nip46_controller.dart';
 import 'nip46_feature.dart';
 import 'nip46_link_handler.dart';
+import 'nip46_push.dart';
 
 final nip46RelayServiceProvider = Provider<Nip46RelayService>((ref) {
   final service = DartNip46RelayService();
@@ -48,6 +51,14 @@ final nip46BackgroundTaskProvider = Provider<Nip46BackgroundTask>(
       : const NoopNip46BackgroundTask(),
 );
 
+/// iOS notifications about waiting requests (#53). A no-op on Android, which
+/// keeps its own connection.
+final nip46PushProvider = Provider<Nip46Push>(
+  (ref) => defaultTargetPlatform == TargetPlatform.iOS
+      ? const MethodChannelNip46Push()
+      : const NoopNip46Push(),
+);
+
 /// nostrconnect: links from other apps (#31). Never has a link where nothing
 /// answers its channel.
 final nip46LinksProvider = Provider<Nip46Links>(
@@ -63,6 +74,9 @@ final nip46ControllerProvider =
         vaultController: ref.watch(vaultControllerProvider.notifier),
         relayService: ref.watch(nip46RelayServiceProvider),
         crypto: ref.watch(nip46CryptoProvider),
+        ownRelays: (pubkey) => pubkey == null
+            ? null
+            : ref.read(ownRelayListProvider(pubkey)).knownEntries,
         notifier: background,
         backgroundSupported: ref.watch(nip46BackgroundSupportedProvider),
       );
@@ -90,6 +104,13 @@ final nip46ControllerProvider =
         removeListener();
         queue.state = const [];
       });
+      final refusal = ref.read(nip46IdentityRefusalProvider.notifier);
+      ref.onDispose(
+        controller.addListener(
+          (state) => refusal.state = state.identityRefusal,
+          fireImmediately: false,
+        ),
+      );
       return controller;
     });
 
@@ -102,3 +123,10 @@ final nip46ControllerProvider =
 /// queued once the controller exists, so approving one can read it.
 final nip46ReviewQueueProvider =
     StateProvider<List<Nip46PendingMethodRequest>>((ref) => const []);
+
+/// The latest request refused because another identity is selected, as the
+/// controller last published it. The app watches this to tell the user, for
+/// the same reason as [nip46ReviewQueueProvider].
+final nip46IdentityRefusalProvider = StateProvider<Nip46IdentityRefusal?>(
+  (ref) => null,
+);

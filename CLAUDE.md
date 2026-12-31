@@ -44,6 +44,8 @@ The vault holds identities and is the gate for everything else. `VaultState` is 
 
 Biometric unlock (#23) is an opt-in second wrap of the DEK under an Android Keystore key that needs a strong biometric for each use (`BiometricVault.kt` on the `io.diogel.symudol/biometric` channel, `PlatformBiometricVault` in Dart). `MainActivity` is a `FlutterFragmentActivity` for `BiometricPrompt`. The PIN is needed to turn it on, after a restart, and 72 h after the last PIN check (`documentation/biometric-unlock.md`).
 
+The selected identity is `active_identity_id` in secure storage, never cached. `VaultServiceImpl.activeIdentity` is a copy for the UI, set from storage on unlock and `listIdentities`, and empty while locked; every use of a key checks storage first.
+
 `DiogelApp` (`lib/app/app.dart`) owns two independent session timers, both set in Settings:
 - **inactivity timeout** — after N minutes with no user interaction while foregrounded, calls `VaultController.expireSession()` (state `SessionExpired`); 0 disables it
 - **background lock delay** — locks after the app is backgrounded for N minutes (0 = immediate, -1 = never while running); the same deadline is passed to native code with `setLockDeadline`
@@ -87,6 +89,8 @@ The permission types both signers use, so NIP-46 never imports NIP-55 (`test/arc
 
 Remote signing over relays, entirely in Dart. A connection starts from a `bunker://` token Symudol generates or a `nostrconnect://` token a client offers (`Nip46TokenCodec`, `Nip46ConnectionQrSheet`); the user approves it in `Nip46ConnectApprovalScreen` and manages connections in `Nip46ConnectionsScreen` (from Settings).
 - `Nip46Controller` handles each request from `DartNip46RelayService` (relay subscriptions; `DartNip46Crypto` decrypts requests and encrypts responses with NIP-44, or NIP-04 for older clients) and signs through `VaultService`.
+- A connection keeps the identity it was approved with (`Nip46Session.identityPubkey`): `get_public_key` always answers with it, and signing, encrypting and decrypting are refused while another identity is selected. The app then says which one to select (`nip46IdentityRefusalProvider`).
+- A `bunker://` token names only relays in the selected identity's relay list (`ownRelayListProvider`, looked up only when the user asks); there are no default relays, and `initiateBunkerSession` throws `Nip46NoOwnRelayException` when the list has none. A nostrconnect connection uses the relays in the client's code, whatever the list says: the client listens only there.
 - `Nip46ApprovalSource` brings queued requests (`nip46ReviewQueueProvider`) to the Approval screen. `nip46EnabledProvider` is always true on iOS, where NIP-46 is the only signer; on Android, release builds hide it unless built with `SYMUDOL_ENABLE_NIP46` (#26). `nip46BackgroundSupportedProvider` (Android only) shows the background switch.
 - `Nip46ApprovalPolicy` decides between auto-approve and review per session and `Nip46PermissionScope`; `Nip46Session`s persist in `SecureStorageNip46SessionStore`.
 - Methods: `Nip46Method` (connect, get_public_key, ping, sign_event, NIP-04/NIP-44 encrypt/decrypt, switch_relays, get_relays, logout, decrypt_zap_event).

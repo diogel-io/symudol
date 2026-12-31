@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:dart_nostr/dart_nostr.dart';
+import 'package:dart_nostr/nostr/instance/relays/relays.dart';
+import 'package:dart_nostr/nostr/model/debug_options.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../requests/domain/signed_nostr_event.dart';
+import '../domain/profile_relays.dart';
 
 /// Asks relays for one author's events of some kinds. A seam so the profile
 /// lookup can be tested without a network (diogel-io/symudol#42).
@@ -43,6 +46,26 @@ class RelayPublishResult {
   bool get accepted => status == RelayPublishStatus.accepted;
 }
 
+/// Why no relay accepted an event, to follow the editors' own message: the
+/// first refusal with a reason, or that none answered. Empty when a relay
+/// refused without saying why.
+String publishFailureReason(Map<String, RelayPublishResult> results) {
+  for (final MapEntry(key: relay, value: result) in results.entries) {
+    if (result.status != RelayPublishStatus.rejected) continue;
+    // The relay's own words, on one line and kept short.
+    final reason = result.message.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (reason.isEmpty) continue;
+    final short = reason.length > 120
+        ? '${reason.substring(0, 120)}…'
+        : reason;
+    return ' ${relayHost(relay)} said: $short';
+  }
+  final answered = results.values.any(
+    (result) => result.status != RelayPublishStatus.noAnswer,
+  );
+  return answered ? '' : ' None of them answered.';
+}
+
 /// What a relay query returned.
 class RelayQueryResult {
   const RelayQueryResult({this.events = const [], this.answered = const {}});
@@ -55,20 +78,45 @@ class RelayQueryResult {
   final Set<String> answered;
 }
 
-/// Queries relays through the shared [Nostr.instance].
+/// Queries relays over connections opened for each request and closed after
+/// it. dart_nostr treats a connection as open until it is told otherwise, so
+/// one that died silently, as when iOS suspends the app or the network
+/// changes, would be used again by every later request, and none would be
+/// answered until the app restarts.
 class DartNostrProfileRelayClient implements ProfileRelayClient {
+  /// Runs [request] with relay connections of its own, then closes them.
+  Future<T> _withRelays<T>(
+    Future<T> Function(NostrRelays service) request,
+  ) async {
+    final service = Nostr(
+      debugOptions: NostrDebugOptions(tag: 'Nostr', isLogsEnabled: false),
+    ).services.relays;
+    try {
+      return await request(service);
+    } finally {
+      // Not waited for: closing a dead connection can take seconds.
+      unawaited(
+        service.disconnectFromRelays().then<void>(
+          (_) {},
+          onError: (Object _) {},
+        ),
+      );
+    }
+  }
+
   /// Connects to [relays] and returns those that are connected. Connecting
   /// first means a timeout counts from when the request is sent, not from the
   /// start of a connection wait of up to 5 s per relay. dart_nostr would
   /// otherwise hold the request until every listed relay has connected or
   /// given up, then try the unreachable ones again.
-  Future<List<String>> _connect(List<String> relays) async {
-    final service = Nostr.instance.services.relays;
+  Future<List<String>> _connect(
+    NostrRelays service,
+    List<String> relays,
+  ) async {
     bool connected(String relay) =>
         service.nostrRegistry.isRelayRegisteredAndConnectedSuccesfully(relay);
-    if (relays.any((relay) => !connected(relay))) {
-      await service.init(relaysUrl: relays, ignoreConnectionException: true);
-    }
+    if (relays.isEmpty) return const [];
+    await service.init(relaysUrl: relays, ignoreConnectionException: true);
     return relays.where(connected).toList();
   }
 
@@ -78,9 +126,8 @@ class DartNostrProfileRelayClient implements ProfileRelayClient {
     required String author,
     required List<String> relays,
     Duration timeout = const Duration(seconds: 8),
-  }) async {
-    final service = Nostr.instance.services.relays;
-    final reachable = await _connect(relays);
+  }) => _withRelays((service) async {
+    final reachable = await _connect(service, relays);
     if (reachable.isEmpty) return const RelayQueryResult();
 
     final request = NostrRequest(
@@ -127,16 +174,15 @@ class DartNostrProfileRelayClient implements ProfileRelayClient {
     subscription.close();
 
     return RelayQueryResult(events: events, answered: {...finished});
-  }
+  });
 
   @override
   Future<Map<String, RelayPublishResult>> publish({
     required SignedNostrEvent event,
     required List<String> relays,
     Duration timeout = const Duration(seconds: 8),
-  }) async {
-    final service = Nostr.instance.services.relays;
-    final reachable = (await _connect(relays)).toSet();
+  }) => _withRelays((service) async {
+    final reachable = (await _connect(service, relays)).toSet();
     final nostrEvent = NostrEvent(
       id: event.id,
       kind: event.kind,
@@ -183,7 +229,7 @@ class DartNostrProfileRelayClient implements ProfileRelayClient {
     }
 
     return Map.fromEntries(await Future.wait(relays.map(send)));
-  }
+  });
 
   /// Whether [event]'s id matches its content and its signature is valid.
   @visibleForTesting

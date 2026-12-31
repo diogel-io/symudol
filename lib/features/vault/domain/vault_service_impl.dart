@@ -113,6 +113,11 @@ class VaultServiceImpl implements VaultService {
   final bool _detectReinstall;
   bool _reinstallChecked = false;
   VaultState _state = const NoVault();
+
+  /// A copy of the stored selection, for [activeIdentity]. Storage decides:
+  /// this is set from it on every unlock and [listIdentities], after a
+  /// switch is saved, and is empty while locked. A key is only used after
+  /// checking storage ([_activeRecordFor]).
   VaultIdentity? _activeIdentity;
   Uint8List? _dek;
 
@@ -337,17 +342,28 @@ class VaultServiceImpl implements VaultService {
 
   /// Opens the vault with [dek], from the PIN or a biometric.
   Future<void> _openWith(Uint8List dek) async {
+    // Read first: if it fails the vault stays locked, rather than open with
+    // no identity selected.
+    final VaultIdentity? active;
+    try {
+      active = await _storedActiveIdentity();
+    } catch (_) {
+      dek.fillRange(0, dek.length, 0);
+      rethrow;
+    }
     // A second unlock must not leave the first DEK in memory.
     _clearDek();
     _dek = dek;
+    _activeIdentity = active;
     _state = const VaultUnlocked();
+  }
 
-    // Restore active identity from store
-    final activeId = await _store.getActiveIdentityId();
-    if (activeId != null) {
-      final record = await _store.getIdentityRecord(activeId);
-      _activeIdentity = record?.toVaultIdentity(isActive: true);
-    }
+  /// The selected identity as stored, or null when none is.
+  Future<VaultIdentity?> _storedActiveIdentity() async {
+    final id = await _store.getActiveIdentityId();
+    if (id == null) return null;
+    final record = await _store.getIdentityRecord(id);
+    return record?.toVaultIdentity(isActive: true);
   }
 
   /// Checks [pin] against the stored key envelope and returns it with the
@@ -742,10 +758,11 @@ class VaultServiceImpl implements VaultService {
 
     await _store.saveIdentityRecord(record);
 
-    final identity = record.toVaultIdentity(isActive: _activeIdentity == null);
-
-    // Refresh identities from store if needed, but here we just need to update _activeIdentity if it's the first one
-    if (_activeIdentity == null) {
+    // The first identity is selected. Storage is asked, so a new one never
+    // replaces a selection.
+    final isFirst = await _storedActiveIdentity() == null;
+    final identity = record.toVaultIdentity(isActive: isFirst);
+    if (isFirst) {
       await setActiveIdentity(identity.localId);
     }
 
@@ -836,9 +853,9 @@ class VaultServiceImpl implements VaultService {
 
     await _store.saveIdentityRecord(record);
 
-    final identity = record.toVaultIdentity(isActive: _activeIdentity == null);
-
-    if (_activeIdentity == null) {
+    final isFirst = await _storedActiveIdentity() == null;
+    final identity = record.toVaultIdentity(isActive: isFirst);
+    if (isFirst) {
       await setActiveIdentity(identity.localId);
     }
 
@@ -1032,17 +1049,25 @@ class VaultServiceImpl implements VaultService {
   Future<List<VaultIdentity>> listIdentities() async {
     _checkUnlocked();
     final records = await _store.getIdentities();
-    return records
-        .map(
-          (r) => r.toVaultIdentity(
-            isActive: _activeIdentity?.localId == r.identityId,
-          ),
-        )
-        .toList();
+    final activeId = await _store.getActiveIdentityId();
+    // No await from here on, so a switch can't be overwritten.
+    final identities = [
+      for (final r in records)
+        r.toVaultIdentity(isActive: r.identityId == activeId),
+    ];
+    // Locked meanwhile: nothing is selected.
+    if (_dek != null) {
+      _activeIdentity = identities.where((i) => i.isActive).firstOrNull;
+    }
+    return identities;
   }
 
   @override
-  Future<void> setActiveIdentity(String localId) async {
+  Future<void> setActiveIdentity(String localId) =>
+      // One at a time, so the last one asked for is the one kept.
+      _queued(() => _setActiveIdentity(localId));
+
+  Future<void> _setActiveIdentity(String localId) async {
     _checkUnlocked();
     final records = await _store.getIdentities();
     final record = records.firstWhere(
@@ -1050,7 +1075,10 @@ class VaultServiceImpl implements VaultService {
       orElse: () => throw const IdentityNotFoundException(),
     );
     await _store.setActiveIdentityId(localId);
-    _activeIdentity = record.toVaultIdentity(isActive: true);
+    // Locked while it was saved: the next unlock reads it.
+    if (_dek != null) {
+      _activeIdentity = record.toVaultIdentity(isActive: true);
+    }
   }
 
   @override
@@ -1259,6 +1287,8 @@ class VaultServiceImpl implements VaultService {
     if (state is! VaultUnlocked) return null;
     final identity = _activeIdentity;
     if (identity == null) return null;
+    // Mid-switch: neither identity's key is handed out as the other's.
+    if (await _store.getActiveIdentityId() != identity.localId) return null;
     final record = await _store.getIdentityRecord(identity.localId);
     if (record == null) return null;
     return ConcurrencyUtils.runTask(
@@ -1304,7 +1334,7 @@ class VaultServiceImpl implements VaultService {
       throw const IdentityNotFoundException();
     }
 
-    if (_activeIdentity?.localId != identityLocalId) {
+    if (await _store.getActiveIdentityId() != identityLocalId) {
       throw const IdentityMismatchException();
     }
 

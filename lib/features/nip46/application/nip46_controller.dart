@@ -15,6 +15,7 @@ import 'package:symudol/features/vault/domain/vault_service.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:state_notifier/state_notifier.dart';
 
+import '../../profile/domain/relay_list.dart';
 import '../data/dart_nip46_crypto.dart';
 import '../data/dart_nip46_relay_service.dart';
 import '../data/nip46_token_codec.dart';
@@ -46,6 +47,10 @@ class Nip46State {
   /// the background (#29).
   final bool runInBackground;
 
+  /// The latest request refused because its connection belongs to another
+  /// identity than the selected one. A new object for every refusal.
+  final Nip46IdentityRefusal? identityRefusal;
+
   const Nip46State({
     this.sessions = const [],
     this.pendingApproval,
@@ -54,6 +59,7 @@ class Nip46State {
     this.failure,
     this.lastSuccessMessage,
     this.runInBackground = false,
+    this.identityRefusal,
   });
 
   bool get hasPendingAction =>
@@ -67,6 +73,7 @@ class Nip46State {
     Object? failure = _sentinel,
     Object? lastSuccessMessage = _sentinel,
     bool? runInBackground,
+    Nip46IdentityRefusal? identityRefusal,
   }) {
     return Nip46State(
       sessions: sessions ?? this.sessions,
@@ -81,17 +88,36 @@ class Nip46State {
           ? this.lastSuccessMessage
           : lastSuccessMessage as String?,
       runInBackground: runInBackground ?? this.runInBackground,
+      identityRefusal: identityRefusal ?? this.identityRefusal,
     );
   }
 }
 
+/// A request refused because [identityPubkey], the identity its connection was
+/// approved with, was not the selected one.
+class Nip46IdentityRefusal {
+  final String sessionId;
+  final String identityPubkey;
+
+  // Not const: each refusal is told apart by identity.
+  Nip46IdentityRefusal({
+    required this.sessionId,
+    required this.identityPubkey,
+  });
+}
+
 const Object _sentinel = Object();
 
+/// The selected identity's relay list is unknown, or has no relay a bunker://
+/// token can use.
+class Nip46NoOwnRelayException implements Exception {
+  const Nip46NoOwnRelayException();
+
+  @override
+  String toString() => 'No relay in your relay list can be used.';
+}
+
 class Nip46Controller extends StateNotifier<Nip46State> {
-  static const List<String> defaultRelays = [
-    'wss://relay.damus.io',
-    'wss://nos.lol',
-  ];
   static const int _maxDedupCacheSize = 512;
   static const Duration defaultRequestTimeout = Duration(seconds: 60);
   static const Duration _connectTimeout = Duration(seconds: 120);
@@ -103,6 +129,11 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   static const String _signEventPubkeyMismatch =
       'sign_event: event pubkey does not match active identity';
 
+  // Doesn't say which identity: the client is not told the user has others.
+  static const String _otherIdentitySelected =
+      'This connection belongs to an identity that is not selected in '
+      'Symudol. Select it there and try again.';
+
   final Nip46SessionStore _sessionStore;
   final VaultService _vaultService;
   final VaultController _vaultController;
@@ -110,6 +141,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   final DartNip46Crypto _crypto;
   final Nip46ApprovalPolicy _approvalPolicy;
   final Nip46Notifier _notifier;
+
+  /// The relay list of an identity's public key, or null while it is not
+  /// known. A bunker:// token names these relays only; Symudol has no
+  /// defaults. A nostrconnect connection uses the client's relays instead,
+  /// since those are the ones it listens on.
+  final List<RelayListEntry>? Function(String? identityPubkey) _ownRelays;
   final DateTime Function() _now;
   final Random _random;
 
@@ -155,6 +192,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     required VaultController vaultController,
     required Nip46RelayService relayService,
     required DartNip46Crypto crypto,
+    required List<RelayListEntry>? Function(String? identityPubkey) ownRelays,
     Nip46ApprovalPolicy approvalPolicy = const Nip46ApprovalPolicy(),
     Nip46Notifier notifier = const NoopNip46Notifier(),
     DateTime Function()? now,
@@ -167,6 +205,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
         _vaultController = vaultController,
         _relayService = relayService,
         _crypto = crypto,
+        _ownRelays = ownRelays,
         _approvalPolicy = approvalPolicy,
         _notifier = notifier,
         _now = now ?? DateTime.now,
@@ -177,9 +216,14 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
   // ── public API ─────────────────────────────────────────────────────────────
 
-  /// Generates a bunker:// token and starts waiting for a client connect request.
-  Future<Nip46BunkerToken> initiateBunkerSession([List<String>? relays]) async {
-    final sessionRelays = relays ?? defaultRelays;
+  /// Generates a bunker:// token and starts waiting for a client connect
+  /// request, on the relays in the selected identity's relay list. Throws
+  /// [Nip46NoOwnRelayException] when there are none to use.
+  Future<Nip46BunkerToken> initiateBunkerSession() async {
+    final sessionRelays = remoteSigningRelays(
+      _ownRelays(_vaultService.activeIdentity?.publicKey) ?? const [],
+    );
+    if (sessionRelays.isEmpty) throw const Nip46NoOwnRelayException();
     final sessionPrivkey = _generatePrivkey();
     final pubkey = _crypto.derivePublicKey(sessionPrivkey);
     final token = Nip46TokenCodec.generateBunkerToken(
@@ -293,6 +337,9 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// With a [timeframe] other than just once, the permissions the client
   /// asked for are remembered as allow grants for the active identity, except
   /// a broad sign_event, which is reviewed every time (#28).
+  ///
+  /// The connection stays with the active identity: it is never answered for
+  /// another one.
   Future<void> approveConnection({
     ApprovalTimeframe timeframe = ApprovalTimeframe.justOnce,
   }) async {
@@ -323,6 +370,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       grants: grants,
       connectedAt: _now(),
       pendingSecret: null,
+      identityPubkey: identity,
     );
 
     await _sessionStore.saveSession(approved);
@@ -961,8 +1009,24 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     bool usesNip04, {
     required DateTime arrivedAt,
   }) async {
+    if (_usesIdentity(request.method)) {
+      final owned = await _withIdentity(session);
+      // Revoked meanwhile: nothing to answer with.
+      if (owned == null) return;
+      session = owned;
+    }
+
     final vaultState = _vaultController.state.vaultState;
     final activeId = _vaultService.activeIdentity?.publicKey;
+
+    // Refused before review and before the event is checked, so the client
+    // learns the real reason. get_public_key is still answered, with the
+    // connection's own identity.
+    if (vaultState is VaultUnlocked &&
+        _needsOtherIdentity(session, request.method)) {
+      await _refuseOtherIdentity(session, request);
+      return;
+    }
 
     // A sign_event that can only fail is refused now: never reviewed, and
     // never matched against a remembered decision. Grants are per kind, so
@@ -1041,6 +1105,68 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     }
   }
 
+  /// Whether [method] is answered for an identity: its public key, or
+  /// something only its private key can do.
+  static bool _usesIdentity(Nip46Method method) =>
+      method == Nip46Method.getPublicKey ||
+      Nip46ApprovalPolicy.scopeFor(method, null) != null;
+
+  /// Whether [method] needs the private key of [session]'s identity while
+  /// another one is selected.
+  bool _needsOtherIdentity(Nip46Session session, Nip46Method method) {
+    final active = _vaultService.activeIdentity?.publicKey;
+    return _usesIdentity(method) &&
+        method != Nip46Method.getPublicKey &&
+        active != null &&
+        session.identityPubkey != null &&
+        session.identityPubkey != active;
+  }
+
+  /// [session] with its identity. One approved before connections kept
+  /// theirs takes the identity selected now, for good. Returns null when the
+  /// session was revoked meanwhile.
+  Future<Nip46Session?> _withIdentity(Nip46Session session) async {
+    final active = _vaultService.activeIdentity?.publicKey;
+    if (session.identityPubkey != null ||
+        session.status != Nip46SessionStatus.active ||
+        _vaultController.state.vaultState is! VaultUnlocked ||
+        active == null) {
+      return session;
+    }
+    try {
+      return await _updateSession(
+        session.id,
+        // Another request may have set it while this save waited.
+        (latest) => latest.identityPubkey == null
+            ? latest.copyWith(identityPubkey: active)
+            : latest,
+      );
+    } catch (e) {
+      // Still held to it for this request; the next one saves it again.
+      diogelLog('Nip46Controller: could not save the identity', error: e);
+      return session.copyWith(identityPubkey: active);
+    }
+  }
+
+  /// Answers [request] with an error, and tells the user which identity its
+  /// connection needs.
+  Future<void> _refuseOtherIdentity(
+    Nip46Session session,
+    Nip46Request request,
+  ) async {
+    state = state.copyWith(
+      identityRefusal: Nip46IdentityRefusal(
+        sessionId: session.id,
+        identityPubkey: session.identityPubkey!,
+      ),
+    );
+    await _publishErrorResponse(
+      session: session,
+      requestId: request.id,
+      error: _otherIdentitySelected,
+    );
+  }
+
   Future<void> _handleConnect({
     required Nip46Session session,
     required Nip46Request request,
@@ -1094,7 +1220,15 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     required bool usesNip04,
   }) async {
     final vaultService = _vaultService;
-    final identityLocalId = vaultService.activeIdentity?.localId;
+    final active = vaultService.activeIdentity;
+    final identityLocalId = active?.localId;
+
+    // The last check before the key is used: the user may have selected
+    // another identity since the request was decided.
+    if (_needsOtherIdentity(session, request.method)) {
+      await _refuseOtherIdentity(session, request);
+      return;
+    }
 
     // Set when the switch completes. Its early returns answer with an error
     // and leave lastUsedAt as it was.
@@ -1102,7 +1236,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     try {
       switch (request.method) {
         case Nip46Method.getPublicKey:
-          final pubkey = vaultService.activeIdentity?.publicKey ?? '';
+          final pubkey = session.identityPubkey ?? active?.publicKey ?? '';
           await _publishResponse(
             session: session,
             requestId: request.id,
@@ -1339,15 +1473,14 @@ class Nip46Controller extends StateNotifier<Nip46State> {
           );
 
         case Nip46Method.switchRelays:
-          // The signer chooses the relays, and the reply is its updated list,
-          // or null when nothing changes (NIP-46). Symudol has no relay
-          // preference of its own yet, so the session's relays stand. When
-          // it does, save the new list, move the session with
-          // _relayService.updateSessionRelays, then reply with the list.
+          // The signer chooses the relays, and the client moves to the list
+          // it answers with (NIP-46). This is the session's list, which also
+          // corrects a client that still uses relays the session dropped when
+          // approval kept only those in the user's relay list (PR 199).
           await _publishResponse(
             session: session,
             requestId: request.id,
-            result: jsonEncode(null),
+            result: jsonEncode(session.relays),
             usesNip04: usesNip04,
           );
 

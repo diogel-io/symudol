@@ -9,6 +9,7 @@ import 'package:symudol/features/nip46/domain/nip46_connection_token.dart';
 import 'package:symudol/features/nip46/domain/nip46_relay_event.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
@@ -33,6 +34,8 @@ class _RecordingNotifier implements Nip46Notifier {
 
 void main() {
   late FakeVaultStore vaultStore;
+  // The selected identity's relay list; null while it is not known.
+  List<RelayListEntry>? ownRelays;
   late _RecordingNotifier notifier;
   late VaultController vaultController;
   late FakeNip46RelayService relayService;
@@ -41,6 +44,10 @@ void main() {
   late VaultServiceImpl vaultService;
 
   setUp(() async {
+    ownRelays = const [
+      RelayListEntry('wss://relay.example.com'),
+      RelayListEntry('wss://r.example.com'),
+    ];
     vaultStore = FakeVaultStore();
     vaultService = VaultServiceImpl(vaultStore);
     await vaultService.init();
@@ -55,6 +62,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: crypto,
+      ownRelays: (_) => ownRelays,
       notifier: notifier,
     );
     // Allow the async _initialize() to complete.
@@ -82,6 +90,7 @@ void main() {
       vaultController: vaultController,
       relayService: relayService,
       crypto: DartNip46Crypto(const DartNostrCryptoService()),
+      ownRelays: (_) => ownRelays,
       requestTimeout: timeout,
       notifier: notifier,
       now: now,
@@ -116,15 +125,52 @@ void main() {
       expect(relayService.connectedSessions, hasLength(1));
     });
 
-    test('custom relays are used', () async {
-      final token = await controller.initiateBunkerSession(
-        ['wss://custom.relay.example'],
-      );
-      expect(token.relays, ['wss://custom.relay.example']);
-      expect(controller.state.sessions.first.relays, [
-        'wss://custom.relay.example',
-      ]);
+    test('uses the relays in the relay list, read and write ones first', () async {
+      ownRelays = const [
+        RelayListEntry('wss://read.example', write: false),
+        RelayListEntry('wss://both.example'),
+      ];
+      final token = await controller.initiateBunkerSession();
+      expect(token.relays, ['wss://both.example', 'wss://read.example']);
+      expect(controller.state.sessions.single.relays, token.relays);
     });
+
+    for (final (name, list) in [
+      ('unknown', null),
+      ('empty', const <RelayListEntry>[]),
+    ]) {
+      test('falls back to no relay when the relay list is $name', () async {
+        ownRelays = list;
+        await expectLater(
+          controller.initiateBunkerSession(),
+          throwsA(isA<Nip46NoOwnRelayException>()),
+        );
+        expect(controller.state.sessions, isEmpty);
+        expect(await sessionStore.listSessions(), isEmpty);
+        expect(relayService.connectedSessions, isEmpty);
+      });
+    }
+  });
+
+  // The client listens only on the relays in its code.
+  test('a nostrconnect connection uses the relays in the code, whatever the '
+      'relay list says', () async {
+    const client =
+        'a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1c2d3e4f5a0b1';
+    for (final list in [null, const [RelayListEntry('wss://mine.example')]]) {
+      ownRelays = list;
+      await controller.importNostrconnectToken(
+        'nostrconnect://$client?secret=s&relay=wss%3A%2F%2Fone.example'
+        '&relay=wss%3A%2F%2Ftwo.example',
+      );
+      await controller.approveConnection();
+
+      final session = controller.state.sessions.single;
+      expect(session.status, Nip46SessionStatus.active);
+      expect(session.relays, ['wss://one.example', 'wss://two.example']);
+      expect(relayService.relaysBySession[session.id], session.relays);
+      await controller.revokeSession(session.id);
+    }
   });
 
   group('importNostrconnectToken', () {
@@ -642,7 +688,7 @@ void main() {
       expect(strangerPubkey, isNot(clientPubkey));
     });
 
-    test('switch_relays replies null and keeps the relays', () async {
+    test('switch_relays replies with the connection\'s relays', () async {
       await vaultController.createVault('1234');
       await vaultController.createIdentity();
       final session = await activeBunkerSession();
@@ -651,7 +697,7 @@ void main() {
 
       expect(responses().single, {
         'id': 'switch-1',
-        'result': 'null',
+        'result': jsonEncode(session.relays),
         'error': null,
       });
       expect(controller.state.sessions.single.relays, session.relays);
@@ -1384,7 +1430,17 @@ void main() {
         );
         await vaultController.setActiveIdentity(other.localId);
 
-        await sendKind(session, 'note', 1);
+        // As one approved before connections kept their identity: with it,
+        // the request is refused before any grant is looked at.
+        final untied = Nip46Session.fromJson(
+          session.toJson()..remove('identityPubkey'),
+        );
+        sessionStore.sessions
+          ..clear()
+          ..add(untied);
+        await useRequestTimeout(Nip46Controller.defaultRequestTimeout);
+
+        await sendKind(untied, 'note', 1);
 
         expect(controller.state.pendingMethodRequests, hasLength(1));
       });
@@ -1399,6 +1455,170 @@ void main() {
         await controller.revokeSession(session.id);
 
         expect(await sessionStore.listSessions(), isEmpty);
+      });
+    });
+
+    // A connection stays with the identity it was approved with.
+    group('the approved identity', () {
+      late String first;
+
+      Future<Nip46Session> connected({String? perms}) async {
+        await vaultController.createVault('1234');
+        await vaultController.createIdentity();
+        first = vaultController.state.activeIdentity!.publicKey;
+        return activeBunkerSession(perms: perms);
+      }
+
+      /// Selects an identity other than [first] and returns its public key.
+      Future<String> selectAnother() async {
+        await vaultController.createIdentity();
+        final other = vaultController.state.identities.firstWhere(
+          (i) => i.publicKey != first,
+        );
+        await vaultController.setActiveIdentity(other.localId);
+        return other.publicKey;
+      }
+
+      Future<void> selectFirst() async {
+        final identity = vaultController.state.identities.firstWhere(
+          (i) => i.publicKey == first,
+        );
+        await vaultController.setActiveIdentity(identity.localId);
+      }
+
+      Future<void> sendNote(Nip46Session session, String id) => send(
+        session,
+        'sign_event',
+        id: id,
+        params: [
+          jsonEncode({'kind': 1, 'content': 'hello', 'tags': <Object>[]}),
+        ],
+      );
+
+      /// Restarts the controller with [session] as a version before this
+      /// stored it.
+      Future<Nip46Session> restartUntied(Nip46Session session) async {
+        final untied = Nip46Session.fromJson(
+          session.toJson()..remove('identityPubkey'),
+        );
+        sessionStore.sessions
+          ..clear()
+          ..add(untied);
+        await useRequestTimeout(Nip46Controller.defaultRequestTimeout);
+        return controller.state.sessions.single;
+      }
+
+      test('is stored on approval', () async {
+        final session = await connected();
+
+        expect(session.identityPubkey, first);
+        expect(sessionStore.sessions.single.identityPubkey, first);
+      });
+
+      test('answers get_public_key while another is selected', () async {
+        final session = await connected();
+        await selectAnother();
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+
+        expect(responses().single['result'], first);
+        expect(controller.state.identityRefusal, isNull);
+      });
+
+      for (final (method, params) in [
+        (
+          'sign_event',
+          [
+            jsonEncode({'kind': 1, 'content': 'hello', 'tags': <Object>[]}),
+          ],
+        ),
+        ('nip04_encrypt', [strangerPubkey, 'hello']),
+        ('nip04_decrypt', [strangerPubkey, 'hello']),
+        ('nip44_encrypt', [strangerPubkey, 'hello']),
+        ('nip44_decrypt', [strangerPubkey, 'hello']),
+        ('decrypt_zap_event', ['{}']),
+      ]) {
+        test('refuses $method while another is selected', () async {
+          final session = await connected();
+          final other = await selectAnother();
+
+          await send(session, method, id: 'request-1', params: params);
+
+          final reply = responses().single;
+          expect(reply['result'], isNull);
+          expect(reply['error'], contains('not selected in Symudol'));
+          // The client learns nothing about the user's other identities.
+          expect(reply['error'], isNot(contains(other)));
+          expect(controller.state.pendingMethodRequests, isEmpty);
+          final refusal = controller.state.identityRefusal!;
+          expect(refusal.sessionId, session.id);
+          expect(refusal.identityPubkey, first);
+        });
+      }
+
+      test('a remembered allow signs again once it is selected', () async {
+        final session = await connected(perms: 'sign_event:1');
+        await selectAnother();
+        await sendNote(session, 'note-1');
+        expect(responses().single['error'], isNotNull);
+        relayService.capturedPublishes.clear();
+
+        await selectFirst();
+        await sendNote(session, 'note-2');
+
+        final signed =
+            jsonDecode(responses().single['result']! as String) as Map;
+        expect(signed['pubkey'], first);
+      });
+
+      test('an older connection takes the one selected at its next request',
+          () async {
+        final session = await restartUntied(await connected());
+        expect(session.identityPubkey, isNull);
+        final other = await selectAnother();
+
+        await send(session, 'ping', id: 'ping-1');
+        expect(controller.state.sessions.single.identityPubkey, isNull);
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(responses().last['result'], other);
+        expect(sessionStore.sessions.single.identityPubkey, other);
+
+        await selectFirst();
+        await send(session, 'get_public_key', id: 'pubkey-2');
+        expect(responses().last['result'], other);
+        await sendNote(session, 'note-1');
+        expect(responses().last['error'], contains('not selected'));
+      });
+
+      test('an older connection used while locked waits for the unlock',
+          () async {
+        final session = await restartUntied(await connected());
+        await vaultController.lock();
+        await Future<void>.delayed(Duration.zero);
+
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(sessionStore.sessions.single.identityPubkey, isNull);
+
+        await vaultController.unlock('1234');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(responses().single['result'], first);
+        expect(sessionStore.sessions.single.identityPubkey, first);
+      });
+
+      test('a failed save still answers, and the next request saves it',
+          () async {
+        final session = await restartUntied(await connected());
+
+        // The identity, then lastUsedAt.
+        sessionStore.failNextSaves = 2;
+        await send(session, 'get_public_key', id: 'pubkey-1');
+        expect(responses().single['result'], first);
+        expect(sessionStore.sessions.single.identityPubkey, isNull);
+
+        await send(session, 'get_public_key', id: 'pubkey-2');
+        expect(sessionStore.sessions.single.identityPubkey, first);
       });
     });
 
@@ -1780,6 +2000,7 @@ void main() {
             vaultController: vaultController,
             relayService: relayService,
             crypto: DartNip46Crypto(const DartNostrCryptoService()),
+            ownRelays: (_) => ownRelays,
             notifier: notifier,
           );
 

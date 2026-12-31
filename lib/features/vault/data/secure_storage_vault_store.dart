@@ -174,12 +174,14 @@ class SecureStorageVaultStore implements VaultStore {
   Future<void> setPinVerifiedAt(MonotonicInstant instant) =>
       _writeCached(_keyPinVerifiedAt, jsonEncode(instant.toJson()));
 
+  // Never cached: storage alone says which identity is selected.
   @override
-  Future<String?> getActiveIdentityId() => _readCached(_keyActiveIdentityId);
+  Future<String?> getActiveIdentityId() =>
+      _storage.read(key: _keyActiveIdentityId);
 
   @override
   Future<void> setActiveIdentityId(String id) =>
-      _writeCached(_keyActiveIdentityId, id);
+      _storage.write(key: _keyActiveIdentityId, value: id);
 
   @override
   Future<int?> getInactivityTimeout() async {

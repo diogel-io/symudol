@@ -5,8 +5,11 @@ import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
 import 'package:symudol/features/nip46/domain/nip46_session.dart';
 import 'package:symudol/features/nip46/presentation/nip46_connections_screen.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_controller.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +33,7 @@ Nip46Controller _buildController({List<Nip46Session> sessions = const []}) {
     vaultController: vaultController,
     relayService: relayService,
     crypto: crypto,
+    ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
   );
 }
 
@@ -40,6 +44,7 @@ Widget _buildSubject(
   return ProviderScope(
     overrides: [
       nip46ControllerProvider.overrideWith((ref) => controller),
+      vaultControllerProvider.overrideWith((ref) => vaultController),
       nip46BackgroundSupportedProvider.overrideWithValue(backgroundSupported),
     ],
     child: const MaterialApp(
@@ -75,6 +80,71 @@ void main() {
 
       expect(find.text('Amethyst'), findsOneWidget);
       expect(find.text('Revoke'), findsOneWidget);
+    });
+
+    testWidgets('a connection names its identity, and says when another is '
+        'selected', (tester) async {
+      await vaultController.createIdentity(displayName: 'Alice');
+      await vaultController.createIdentity(displayName: 'Bob');
+      final identities = vaultController.state.identities;
+      final alice = identities.firstWhere((i) => i.displayName == 'Alice');
+      final bob = identities.firstWhere((i) => i.displayName == 'Bob');
+      await vaultController.setActiveIdentity(alice.localId);
+      final session = _session(
+        clientName: 'Amethyst',
+      ).copyWith(identityPubkey: alice.publicKey);
+      await tester.pumpWidget(
+        _buildSubject(_buildController(sessions: [session])),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Connected as Alice (npub1'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Another identity is selected'), findsNothing);
+
+      await vaultController.setActiveIdentity(bob.localId);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Connected as Alice (npub1'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Another identity is selected'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the connect approval names the selected identity', (
+      tester,
+    ) async {
+      await vaultController.createIdentity(displayName: 'Alice');
+      final controller = _buildController();
+      await controller.importNostrconnectToken(_nostrconnect);
+      await tester.pumpWidget(_buildSubject(controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nip46ReviewRequest')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('nip46ConnectIdentity')))
+            .data,
+        startsWith('Alice (npub1'),
+      );
+      await controller.rejectConnection();
+    });
+
+    testWidgets('the revoke dialog names a connected client', (tester) async {
+      final session = _session(clientName: 'Amethyst');
+      await tester.pumpWidget(_buildSubject(_buildController(sessions: [session])));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('connection for "Amethyst"?'), findsOneWidget);
     });
 
     testWidgets('offers the background switch with a session', (tester) async {
@@ -123,6 +193,7 @@ void main() {
     testWidgets('Review request opens it and keeps it pending', (
       tester,
     ) async {
+      await vaultController.createIdentity(displayName: 'Test');
       final controller = _buildController();
       await controller.importNostrconnectToken(_nostrconnect);
       final pending = controller.state.pendingApproval;
@@ -139,6 +210,11 @@ void main() {
       expect(find.text('Approve'), findsOneWidget);
       expect(controller.state.pendingApproval?.id, pending!.id);
 
+      final pubkey = vaultController.state.activeIdentity!.publicKey;
+      ProviderScope.containerOf(tester.element(find.text('Approve')))
+          .read(ownRelayListProvider(pubkey).notifier)
+          .known(const [RelayListEntry('wss://relay.example.com')]);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
 
@@ -186,6 +262,32 @@ void main() {
 
       expect(find.text('Awaiting connection…'), findsOneWidget);
       expect(find.byKey(const Key('nip46ReviewRequest')), findsNothing);
+    });
+
+    testWidgets('a bunker session awaiting its client can be revoked', (
+      tester,
+    ) async {
+      final controller = _buildController();
+      await controller.initiateBunkerSession();
+      expect(controller.state.sessions.single.clientPubkey, isEmpty);
+
+      await tester.pumpWidget(_buildSubject(controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Revoke connection?'), findsOneWidget);
+      expect(
+        find.textContaining('Revoke this pending connection?'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(controller.state.sessions, isEmpty);
+      expect(find.text('No remote signer connections'), findsOneWidget);
     });
 
     testWidgets('system Back keeps it pending, and Review request reopens it', (

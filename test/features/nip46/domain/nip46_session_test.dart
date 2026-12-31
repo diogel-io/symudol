@@ -32,6 +32,22 @@ void main() {
     );
   });
 
+  test('keeps the approved identity through storage and copyWith', () {
+    final approved = session.copyWith(identityPubkey: 'identity');
+
+    expect(approved.copyWith(usesNip04: true).identityPubkey, 'identity');
+    expect(
+      Nip46Session.fromJson(approved.toJson()).identityPubkey,
+      'identity',
+    );
+  });
+
+  test('a session stored before it kept its identity has none', () {
+    final json = session.toJson()..remove('identityPubkey');
+
+    expect(Nip46Session.fromJson(json).identityPubkey, isNull);
+  });
+
   test('copyWith keeps the initiator', () {
     expect(
       session.copyWith(status: Nip46SessionStatus.active).initiatedBy,

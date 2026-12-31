@@ -27,22 +27,23 @@ class TimeframeRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: DiogelSpacing.space2),
+          // No icons and no tick: with them, "Just once" wraps on an iPhone
+          // (#192). The selected option shows by its fill, and a label that
+          // still doesn't fit, at a large text size, shrinks to one line.
           SegmentedButton<ApprovalTimeframe>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(
                 value: ApprovalTimeframe.justOnce,
-                label: Text('Just once'),
-                icon: Icon(Icons.looks_one_outlined),
+                label: _OneLine('Just once'),
               ),
               ButtonSegment(
                 value: ApprovalTimeframe.eightHours,
-                label: Text('8 hours'),
-                icon: Icon(Icons.schedule),
+                label: _OneLine('8 hours'),
               ),
               ButtonSegment(
                 value: ApprovalTimeframe.always,
-                label: Text('Always'),
-                icon: Icon(Icons.verified_user_outlined),
+                label: _OneLine('Always'),
               ),
             ],
             selected: {value},
@@ -71,4 +72,19 @@ class TimeframeRow extends StatelessWidget {
     ApprovalTimeframe.always =>
       'All future requests from this app will be auto-approved.',
   };
+}
+
+/// A segment label kept to one line, shrunk to fit if it must (#192).
+class _OneLine extends StatelessWidget {
+  const _OneLine(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, softWrap: false),
+    );
+  }
 }

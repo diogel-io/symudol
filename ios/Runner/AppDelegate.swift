@@ -19,11 +19,36 @@ import UIKit
   /// keeps scene delegates weakly.
   private let privacyCover = PrivacyCover()
 
+  /// Notification permission and the push token (#53).
+  private let pushRegistration = PushRegistration()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    pushRegistration.received(token: deviceToken)
+    super.application(
+      application,
+      didRegisterForRemoteNotificationsWithDeviceToken: deviceToken
+    )
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    pushRegistration.failed(error)
+    super.application(
+      application,
+      didFailToRegisterForRemoteNotificationsWithError: error
+    )
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -43,6 +68,9 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SensitiveClipboard") {
       SensitiveClipboard.attach(to: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Nip46Push") {
+      pushRegistration.attach(to: registrar)
     }
   }
 

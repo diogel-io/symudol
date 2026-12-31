@@ -1,6 +1,7 @@
 import 'package:dart_nostr/dart_nostr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/application/relay_list_editor.dart';
 import 'package:symudol/features/profile/data/profile_relay_client.dart';
@@ -119,6 +120,10 @@ void main() {
       ['alt', 'kept'],
     ]);
     await editor().load();
+    // Remote signing learns the list without looking it up again.
+    List<RelayListEntry> own() =>
+        container.read(ownRelayListProvider(pubkey)).entries;
+    expect(own().map((entry) => entry.url), [a, b]);
 
     expect(editor().add('c.example.com'), isTrue);
     editor().setMarkers(a, write: false);
@@ -141,6 +146,7 @@ void main() {
     expect(published.relays, containsAll([a, b, c, indexer]));
     expect(results.values.every((result) => result.accepted), isTrue);
     expect(state().publishResults, results);
+    expect(own(), state().relays);
     expect(state().dirty, isFalse);
   });
 

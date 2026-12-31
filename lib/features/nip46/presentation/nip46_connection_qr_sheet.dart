@@ -5,9 +5,11 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:symudol/app/route_pop.dart';
 import 'package:symudol/app/sensitive_clipboard.dart';
 import 'package:symudol/app/sensitive_selection.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 
 import '../application/nip46_providers.dart';
 import '../domain/nip46_connection_token.dart';
+import 'nip46_own_relays.dart';
 import 'nip46_qr_scan_screen.dart';
 
 class Nip46ConnectionQrSheet extends ConsumerStatefulWidget {
@@ -167,7 +169,7 @@ class _Nip46ConnectionQrSheetState
   }
 }
 
-class _GenerateTab extends StatelessWidget {
+class _GenerateTab extends ConsumerWidget {
   final Nip46BunkerToken? token;
   final bool isGenerating;
   final String? error;
@@ -181,7 +183,8 @@ class _GenerateTab extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final relays = remoteSigningRelays(watchOwnRelays(ref) ?? const []);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -202,8 +205,24 @@ class _GenerateTab extends StatelessWidget {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            Nip46OwnRelays(
+              builder: (context, own) => relays.isEmpty
+                  ? const Nip46RelayNote(
+                      'Your relay list has no secure (wss://) relay to use.',
+                      isError: true,
+                    )
+                  : Column(
+                      children: [
+                        const Nip46RelayNote(
+                          'The token will use the relays in your relay list:',
+                        ),
+                        for (final relay in relays) Nip46RelayRow(relay),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 16),
             FilledButton(
-              onPressed: isGenerating ? null : onGenerate,
+              onPressed: isGenerating || relays.isEmpty ? null : onGenerate,
               child: isGenerating
                   ? const SizedBox.square(
                       dimension: 16,

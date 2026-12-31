@@ -11,6 +11,7 @@ import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/domain/nip55_failure.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/requests/application/request_controller.dart';
 import 'package:symudol/features/requests/application/request_providers.dart';
 import 'package:symudol/features/requests/data/real_signer_service.dart';
@@ -114,6 +115,7 @@ class _RecordingNip46Controller extends Nip46Controller {
          sessionStore: FakeNip46SessionStore(),
          relayService: FakeNip46RelayService(),
          crypto: const DartNip46Crypto(DartNostrCryptoService()),
+         ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
        );
 
   final List<String> approved = [];

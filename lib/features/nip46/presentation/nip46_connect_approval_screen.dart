@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:symudol/app/route_pop.dart';
 import 'package:symudol/features/permissions/domain/approval_timeframe.dart';
 import 'package:symudol/features/requests/presentation/widgets/remember_row.dart';
+import 'package:symudol/theme/tokens.dart';
 import '../application/nip46_providers.dart';
 import '../domain/nip46_permission_scope.dart';
 import '../domain/nip46_session.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'nip46_identity.dart';
+import 'nip46_own_relays.dart';
 
 // The open approval, so a link and the Connections screen don't both push
 // it (#31).
@@ -84,14 +88,15 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+              child: _ScrollWithBar(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _metadataWarningBanner(context),
                     const SizedBox(height: 20),
                     _ClientInfoSection(session: session),
+                    const SizedBox(height: 20),
+                    const _IdentitySection(),
                     const SizedBox(height: 20),
                     _RelaysSection(session: session),
                     if (session.requestedScopes.isNotEmpty) ...[
@@ -157,9 +162,9 @@ class _ClientInfoSection extends StatelessWidget {
       children: [
         Text(
           'Requesting client',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
         Row(
@@ -171,10 +176,7 @@ class _ClientInfoSection extends StatelessWidget {
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(
-                Icons.lan_outlined,
-                color: Theme.of(context).colorScheme.outline,
-              ),
+              child: Icon(Icons.lan_outlined, color: DiogelColors.textTertiary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -200,9 +202,9 @@ class _ClientInfoSection extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Client pubkey: ${_shortPubkey(session.clientPubkey)}',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: DiogelColors.textSecondary),
         ),
       ],
     );
@@ -212,6 +214,44 @@ class _ClientInfoSection extends StatelessWidget {
     if (pubkey.isEmpty) return 'unknown';
     if (pubkey.length <= 12) return pubkey;
     return '${pubkey.substring(0, 6)}…${pubkey.substring(pubkey.length - 6)}';
+  }
+}
+
+/// The identity the connection will be kept to: the selected one.
+class _IdentitySection extends ConsumerWidget {
+  const _IdentitySection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vault = ref.watch(vaultControllerProvider);
+    final active = vault.activeIdentity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Connects as',
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          active == null
+              ? 'No identity selected'
+              : nip46IdentityLabel(active.publicKey, vault.identities),
+          key: const Key('nip46ConnectIdentity'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'This connection stays with this identity. To use another one, '
+          'reject this, select the other in Accounts and connect again.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: DiogelColors.textSecondary),
+        ),
+      ],
+    );
   }
 }
 
@@ -226,33 +266,12 @@ class _RelaysSection extends StatelessWidget {
       children: [
         Text(
           'Relays (${session.relays.length})',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
-        for (final relay in session.relays)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.cell_tower,
-                  size: 14,
-                  color: Theme.of(context).colorScheme.outline,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    relay,
-                    style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
+        for (final relay in session.relays) Nip46RelayRow(relay),
       ],
     );
   }
@@ -269,9 +288,9 @@ class _PermissionsSection extends StatelessWidget {
       children: [
         Text(
           'Requested permissions',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: DiogelColors.textSecondary),
         ),
         const SizedBox(height: 8),
         for (final scope in scopes)
@@ -284,7 +303,7 @@ class _PermissionsSection extends StatelessWidget {
                   size: 14,
                   color: scope.isSensitive
                       ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.outline,
+                      : DiogelColors.textTertiary,
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -366,6 +385,39 @@ class _ActionBarState extends State<_ActionBar> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The approval's scrolling area, with its scrollbar always showing, so a
+/// list cut off at the edge visibly continues (#192).
+class _ScrollWithBar extends StatefulWidget {
+  final Widget child;
+  const _ScrollWithBar({required this.child});
+
+  @override
+  State<_ScrollWithBar> createState() => _ScrollWithBarState();
+}
+
+class _ScrollWithBarState extends State<_ScrollWithBar> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _controller,
+        padding: const EdgeInsets.all(24),
+        child: widget.child,
       ),
     );
   }

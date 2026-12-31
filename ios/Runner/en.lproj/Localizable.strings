@@ -1,0 +1,4 @@
+/* The notification for a waiting signing request (#53). The push service sends
+   only these two names, never text, so what the user reads comes from here. */
+"SIGNING_REQUEST_TITLE" = "Remote signing request";
+"SIGNING_REQUEST_BODY" = "Open Symudol to review it";

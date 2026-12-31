@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:symudol/app/utils/concurrency_utils.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
+import 'package:symudol/features/profile/application/profile_providers.dart';
+import 'package:symudol/features/profile/domain/profile_network_settings.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
+import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:symudol/features/nip46/application/nip46_controller.dart';
 import 'package:symudol/features/nip46/application/nip46_providers.dart';
 import 'package:symudol/features/nip46/data/dart_nip46_crypto.dart';
@@ -13,6 +18,7 @@ import 'package:symudol/features/vault/application/vault_controller.dart';
 import 'package:symudol/features/vault/domain/vault_service_impl.dart';
 
 import '../../../fakes/fake_nip46_session_store.dart';
+import '../../../fakes/fake_profile_network_store.dart';
 import '../../../fakes/fake_vault_store.dart';
 import '../data/fake_nip46_relay_service.dart';
 
@@ -50,6 +56,7 @@ void main() {
     ConcurrencyUtils.useSynchronousTasks = true;
     vaultService = VaultServiceImpl(FakeVaultStore());
     await vaultService.createVault('1234');
+    await vaultService.createIdentity(displayName: 'Test');
     vaultController = VaultController(vaultService);
     await vaultController.initialize();
   });
@@ -67,11 +74,16 @@ void main() {
       vaultController: vaultController,
       relayService: FakeNip46RelayService(),
       crypto: const DartNip46Crypto(DartNostrCryptoService()),
+      ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
     );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           nip46ControllerProvider.overrideWith((ref) => controller),
+          vaultControllerProvider.overrideWith((ref) => vaultController),
+          profileNetworkStoreProvider.overrideWithValue(
+            FakeProfileNetworkStore(ProfileNetworkSettings.defaults()),
+          ),
           nip46QrScannerProvider.overrideWithValue(scanner ?? _FakeScanner()),
         ],
         child: MaterialApp(
@@ -121,6 +133,20 @@ void main() {
       await openSheet(tester);
       expect(find.byType(QrImageView), findsNothing);
 
+      // Nothing to generate with until the relay list is known.
+      final generate = find.widgetWithText(
+        FilledButton,
+        'Generate bunker:// token',
+      );
+      expect(tester.widget<FilledButton>(generate).onPressed, isNull);
+      final pubkey = vaultController.state.activeIdentity!.publicKey;
+      ProviderScope.containerOf(tester.element(generate))
+          .read(ownRelayListProvider(pubkey).notifier)
+          .known(const [RelayListEntry('wss://relay.example.com')]);
+      await tester.pumpAndSettle();
+      expect(find.text('wss://relay.example.com'), findsOneWidget);
+
+      await tester.ensureVisible(generate);
       await tester.tap(find.text('Generate bunker:// token'));
       await tester.pumpAndSettle();
 

@@ -13,8 +13,10 @@ import 'package:symudol/features/nip55/application/nip55_providers.dart';
 import 'package:symudol/features/nip55/data/nip55_method_channel_gateway.dart';
 import 'package:symudol/features/nip55/data/nip55_native_mirror_sync.dart';
 import 'package:symudol/features/nip55/domain/nip55_client_permission.dart';
+import 'package:symudol/features/profile/application/own_relay_list.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/data/relay_profile_service.dart';
+import 'package:symudol/features/profile/domain/relay_list.dart';
 import 'package:symudol/features/signing/data/dart_nostr_crypto_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:flutter/material.dart';
@@ -195,6 +197,14 @@ void main() {
     await container
         .read(vaultControllerProvider.notifier)
         .createIdentity(displayName: 'Test');
+    // The relay the connect requests offer is in the identity's relay list.
+    final pubkey = container
+        .read(vaultControllerProvider)
+        .activeIdentity!
+        .publicKey;
+    container.read(ownRelayListProvider(pubkey).notifier).known(const [
+      RelayListEntry('wss://relay.example.com'),
+    ]);
     await tester.pumpAndSettle();
     return container;
   }
@@ -576,6 +586,38 @@ void main() {
       // Back where the user was.
       expect(find.text('Approval Request'), findsNothing);
       expect(find.text('Remote Signer (NIP-46)').hitTestable(), findsOneWidget);
+    });
+
+    // The connection stays with the identity it was approved with.
+    testWidgets('while another identity is selected is refused, and says '
+        'which to select', (tester) async {
+      final container = await pumpUnlockedApp(tester);
+      await connectClient(tester, container);
+      final before = responses(container).length;
+      final vault = container.read(vaultControllerProvider.notifier);
+      await vault.createIdentity(displayName: 'Other');
+      final other = container
+          .read(vaultControllerProvider)
+          .identities
+          .firstWhere((i) => i.displayName == 'Other');
+      await vault.setActiveIdentity(other.localId);
+
+      await sendSignEvent(tester, container, 'sign-1');
+      await sendSignEvent(tester, container, 'sign-2');
+
+      expect(
+        responses(container).skip(before).map((r) => r['error']),
+        everyElement(contains('not selected in Symudol')),
+      );
+      expect(find.text('Approval Request'), findsNothing);
+      expect(
+        find.textContaining('Request refused. Select Test (npub1'),
+        findsOneWidget,
+      );
+      // The repeat replaced the first message rather than queueing.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Request refused.'), findsNothing);
     });
 
     testWidgets('queued across a lock is shown again after the unlock', (

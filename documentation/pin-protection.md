@@ -91,7 +91,9 @@ flutter drive --profile --driver=test_driver/integration_test.dart \
 ```
 
 It derives a key in a background isolate (as unlock does) five times per setting and reports the
-median. Its second test times the whole `VaultService.unlock` with the default params: secure
+median. Without a Mac, an iPhone runs the same settings from a TestFlight measuring build's
+Settings → Diagnostics → **Measure unlock speed** (#57; `releasing.md`, "Measuring build"). The
+benchmark's second test times the whole `VaultService.unlock` with the default params: secure
 storage, the clock channel, Argon2id and the DEK unwrap. It erases the app's vault on that device.
 
 **Device:** Android emulator, API 34 (`google_apis`, x86_64), 2 cores, 2 GB RAM, on an Intel

@@ -33,16 +33,24 @@ Record pass, fail, or skipped with a reason for each check. A failure gets its o
 with the build number, iPhone model and iOS version.
 
 1. **Install.** Open the TestFlight invite on the iPhone, install TestFlight if asked, and install
-   Symudol. Note the build number TestFlight shows (for example 1.0.1 (4)).
+   Symudol. Note the build number TestFlight shows (for example 1.0.1 (12)). Don't use a
+   measuring build ([releasing.md](releasing.md#measuring-build-57)): if **Settings** ends with a
+   **Diagnostics** section, install another build.
 2. **Create the vault.** Open Symudol. Under **Create a security PIN**, choose a PIN and confirm
    it. Then open **Settings → Biometric Unlock** and turn it on: enter the PIN, then confirm with
    Face ID or Touch ID. The wording names the phone's own method (Face ID or Touch ID), and iOS
    asks once for permission to use Face ID.
-3. **Add an identity.** On **Accounts**, tap **Add New** and either create one (**Create New
-   Identity**, display name "Symudol TestFlight") or import a test key (**Import Private Key**).
-   The identity appears in the list.
+3. **Add an identity and its relays.** On **Accounts**, tap **Add New** and either create
+   one (**Create New Identity**, display name "Symudol TestFlight") or import a test key
+   (**Import Private Key**). The identity appears in the list. A `bunker://` token uses only the relays in the identity's
+   relay list, and a new identity has none, so give it one: tap **Relays** (the hub icon) on the
+   identity, then **Load relays**. If it says **No relay list found**, tap **Create a relay
+   list**, add one or two public `wss://` relays the client can reach (for example
+   `wss://relay.damus.io` and `wss://nos.lol`), tap **Save**, then **Sign and publish**.
+   **Relays published** shows which relays took it.
 4. **Pair with `bunker://`.** Open **Settings → Remote Signer (NIP-46)**, tap **New connection**,
-   stay on **Generate bunker://** and tap **Generate bunker:// token**. In the client, choose
+   and stay on **Generate bunker://**. It names the relays from check 3; if it doesn't, tap
+   **Look up my relays**. Tap **Generate bunker:// token**. In the client, choose
    "log in with a remote signer" (or bunker) and paste the token with **Copy**, or scan its QR
    code. Symudol shows **Remote Signer Request**; tap **Approve**. The client shows the throwaway
    account's profile. If the client asks for the public key, approve **Share public key**.
@@ -96,7 +104,7 @@ Not yet run.
 |---|---|---|
 | 1. Install | | |
 | 2. Create the vault | | |
-| 3. Add an identity | | |
+| 3. Add an identity and its relays | | |
 | 4. Pair with `bunker://` | | |
 | 5. Sign while open | | |
 | 6. Pair with `nostrconnect://` | | |
