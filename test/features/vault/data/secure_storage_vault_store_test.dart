@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:symudol/app/secure_storage_options.dart';
 import 'package:symudol/features/identity/domain/vault_identity.dart';
