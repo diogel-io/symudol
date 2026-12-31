@@ -242,6 +242,12 @@ class SecureStorageVaultStore implements VaultStore {
   @override
   Future<void> clearAll() async {
     _cache.clear();
-    await _storage.deleteAll();
+    try {
+      await _storage.deleteAll();
+    } catch (_) {
+      // Storage that can't be opened can still be erased when the user asks
+      // (GHSA-qgvj-2c7p-3wm7).
+      await _storage.deleteAll(aOptions: eraseBrokenStorageOptions);
+    }
   }
 }

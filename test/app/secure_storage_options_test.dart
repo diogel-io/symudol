@@ -15,10 +15,21 @@ void main() {
     expect(options.toMap()['accessibility'], 'first_unlock_this_device');
   });
 
-  test('Android keeps the plugin defaults', () {
+  // By default the plugin deletes what it can't read, which would erase the
+  // vault (GHSA-qgvj-2c7p-3wm7). Everything else must stay the default, or an
+  // existing vault may not be found.
+  test('Android never deletes on an error, and keeps the other defaults', () {
+    expect(symudolSecureStorage.aOptions.toMap(), {
+      ...const FlutterSecureStorage().aOptions.toMap(),
+      'resetOnError': 'false',
+    });
+  });
+
+  test('only erasing broken storage lets the plugin delete on an error', () {
     expect(
-      symudolSecureStorage.aOptions.toMap(),
+      eraseBrokenStorageOptions.toMap(),
       const FlutterSecureStorage().aOptions.toMap(),
     );
+    expect(eraseBrokenStorageOptions.toMap()['resetOnError'], 'true');
   });
 }

@@ -30,6 +30,11 @@ class VaultControllerState {
   final bool isLoading;
   final VaultFailure? failure;
 
+  /// Start-up could not read the vault, so whether there is one is unknown.
+  /// [vaultState] is then still [NoVault], but setup must not be offered
+  /// (GHSA-qgvj-2c7p-3wm7).
+  final bool storageUnreadable;
+
   const VaultControllerState({
     required this.vaultState,
     this.identities = const [],
@@ -42,6 +47,7 @@ class VaultControllerState {
     this.biometricUnlock = BiometricUnlockStatus.off,
     this.isLoading = true,
     this.failure,
+    this.storageUnreadable = false,
   });
 
   VaultControllerState copyWith({
@@ -59,6 +65,7 @@ class VaultControllerState {
     VaultFailure? failure,
     bool clearFailure = false,
     bool clearActiveIdentity = false,
+    bool? storageUnreadable,
   }) {
     return VaultControllerState(
       vaultState: vaultState ?? this.vaultState,
@@ -78,6 +85,7 @@ class VaultControllerState {
       biometricUnlock: biometricUnlock ?? this.biometricUnlock,
       isLoading: isLoading ?? this.isLoading,
       failure: clearFailure ? null : (failure ?? this.failure),
+      storageUnreadable: storageUnreadable ?? this.storageUnreadable,
     );
   }
 }
@@ -113,7 +121,10 @@ class VaultController extends StateNotifier<VaultControllerState> {
         error: e,
         stackTrace: stack,
       );
-      state = state.copyWith(failure: _mapExceptionToFailure(e));
+      state = state.copyWith(
+        failure: _mapExceptionToFailure(e),
+        storageUnreadable: true,
+      );
     } finally {
       state = state.copyWith(isLoading: false);
     }
@@ -193,6 +204,7 @@ class VaultController extends StateNotifier<VaultControllerState> {
       wipeAfterFailures: wipeAfterFailures,
       clearWipeAfterFailures: wipeAfterFailures == null,
       lockoutRemaining: lockoutRemaining,
+      storageUnreadable: false,
     );
   }
 
@@ -449,8 +461,20 @@ class VaultController extends StateNotifier<VaultControllerState> {
     } catch (e) {
       failure = _mapExceptionToFailure(e);
       state = state.copyWith(failure: failure);
-    } finally {
+    }
+    try {
       await _refreshState();
+    } catch (e, stack) {
+      // Storage that still can't be read after a failed wipe: the storage
+      // error screen stays, and the user can try again.
+      diogelLog(
+        'VaultController: refresh after a wipe failed',
+        error: e,
+        stackTrace: stack,
+      );
+      failure ??= _mapExceptionToFailure(e);
+      state = state.copyWith(failure: failure);
+    } finally {
       state = state.copyWith(isLoading: false);
     }
     return failure;
