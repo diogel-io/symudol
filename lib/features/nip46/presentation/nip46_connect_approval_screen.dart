@@ -98,7 +98,10 @@ class Nip46ConnectApprovalScreen extends ConsumerWidget {
                     const SizedBox(height: 20),
                     const _IdentitySection(),
                     const SizedBox(height: 20),
-                    _RelaysSection(session: session),
+                    _RelaysSection(
+                      session: session,
+                      notifyRelay: controller.relayForNewConnections,
+                    ),
                     if (session.requestedScopes.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       _PermissionsSection(scopes: session.requestedScopes),
@@ -257,7 +260,10 @@ class _IdentitySection extends ConsumerWidget {
 
 class _RelaysSection extends StatelessWidget {
   final Nip46Session session;
-  const _RelaysSection({required this.session});
+
+  /// Diogel's relay, when this connection may move to it (#59).
+  final String? notifyRelay;
+  const _RelaysSection({required this.session, required this.notifyRelay});
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +278,13 @@ class _RelaysSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         for (final relay in session.relays) Nip46RelayRow(relay),
+        if (notifyRelay case final relay?
+            when session.initiatedBy == Nip46ConnectionInitiator.nostrconnect &&
+                !session.usesRelay(relay))
+          Nip46RelayNote(
+            "If this app can, it will also use Diogel's relay "
+            '(${Uri.parse(relay).host}), so Symudol can notify you.',
+          ),
       ],
     );
   }

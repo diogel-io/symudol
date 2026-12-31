@@ -81,6 +81,7 @@ void main() {
     Duration timeout, {
     DateTime Function()? now,
     bool backgroundSupported = true,
+    String? notifyRelay,
   }) async {
     controller.dispose();
     relayService = FakeNip46RelayService();
@@ -95,6 +96,7 @@ void main() {
       notifier: notifier,
       now: now,
       backgroundSupported: backgroundSupported,
+      notifyRelay: notifyRelay,
     );
     await Future<void>.delayed(Duration.zero);
   }
@@ -701,6 +703,109 @@ void main() {
         'error': null,
       });
       expect(controller.state.sessions.single.relays, session.relays);
+    });
+
+    group("Diogel's relay for notifications (#59)", () {
+      const diogel = 'wss://relay.diogel.io';
+      const own = ['wss://relay.example.com', 'wss://r.example.com'];
+
+      Future<void> start({bool on = true, String? relay = diogel}) async {
+        await useRequestTimeout(
+          Nip46Controller.defaultRequestTimeout,
+          notifyRelay: relay,
+        );
+        await vaultController.createVault('1234');
+        await vaultController.createIdentity();
+        await controller.setNotifyAboutRequests(on);
+      }
+
+      Future<Nip46Session> qrSession() async {
+        await controller.importNostrconnectToken(
+          'nostrconnect://$clientPubkey?secret=s3cr3t'
+          '&relay=${Uri.encodeComponent("wss://client.example.com")}',
+        );
+        await controller.approveConnection();
+        relayService.capturedPublishes.clear();
+        return controller.state.sessions.single;
+      }
+
+      test('a bunker token names it first while they are on', () async {
+        await start();
+        final token = await controller.initiateBunkerSession();
+        expect(token.relays, [diogel, ...own]);
+        final session = controller.state.sessions.single;
+        expect(session.relays, token.relays);
+        expect(relayService.relaysBySession[session.id], token.relays);
+      });
+
+      test('a bunker token leaves it out while they are off, or where there '
+          'are none', () async {
+        await start(on: false);
+        expect((await controller.initiateBunkerSession()).relays, own);
+        await start(relay: null);
+        expect((await controller.initiateBunkerSession()).relays, own);
+      });
+
+      test('it is not named twice, nor used alone', () async {
+        await start();
+        ownRelays = const [RelayListEntry('$diogel/')];
+        expect((await controller.initiateBunkerSession()).relays, ['$diogel/']);
+        ownRelays = const [];
+        await expectLater(
+          controller.initiateBunkerSession(),
+          throwsA(isA<Nip46NoOwnRelayException>()),
+        );
+      });
+
+      test('a QR connection gets it only when its app asks', () async {
+        await start();
+        final session = await qrSession();
+        expect(session.relays, ['wss://client.example.com']);
+
+        await send(session, 'switch_relays', id: 'switch-1');
+
+        const moved = [diogel, 'wss://client.example.com'];
+        expect(responses().single['result'], jsonEncode(moved));
+        expect(controller.state.sessions.single.relays, moved);
+        expect((await sessionStore.listSessions()).single.relays, moved);
+        expect(relayService.relaysBySession[session.id], moved);
+
+        // Asked again on its next start: the same answer.
+        relayService.capturedPublishes.clear();
+        await send(session, 'switch_relays', id: 'switch-2');
+        expect(responses().single['result'], jsonEncode(moved));
+      });
+
+      test('a connection made before they were on keeps its relays', () async {
+        await start(on: false);
+        final session = await qrSession();
+        await controller.setNotifyAboutRequests(true);
+        await send(session, 'switch_relays', id: 'switch-1');
+        expect(
+          responses().single['result'],
+          jsonEncode(['wss://client.example.com']),
+        );
+      });
+
+      test('an app that asks after they are off is not moved', () async {
+        await start();
+        final session = await qrSession();
+        await controller.setNotifyAboutRequests(false);
+        await send(session, 'switch_relays', id: 'switch-1');
+        expect(controller.state.sessions.single.relays, session.relays);
+      });
+
+      test('a move that cannot be saved is not announced', () async {
+        await start();
+        final session = await qrSession();
+        // Failing for good: the last-used time is saved around it too.
+        sessionStore.failNextSaves = 10;
+        await send(session, 'switch_relays', id: 'switch-1');
+        for (final reply in responses()) {
+          expect('${reply['result']}', isNot(contains(diogel)));
+        }
+        expect(controller.state.sessions.single.relays, session.relays);
+      });
     });
 
     test('relays start from just before the session was last used', () async {

@@ -39,6 +39,7 @@ Nip46Controller _buildController({
     relayService: relayService,
     crypto: crypto,
     ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
+    notifyRelay: kDiogelRelay,
   );
 }
 
@@ -418,6 +419,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(isOn(tester), isFalse);
       expect(find.textContaining('Turn them on in iOS'), findsOneWidget);
+    });
+
+    testWidgets('a connection says why it cannot notify', (tester) async {
+      final old = _session(clientName: 'Old');
+      Nip46Session made(String id, List<String> relays) => Nip46Session(
+        id: id,
+        clientPubkey: old.clientPubkey,
+        remoteSignerPubkey: old.remoteSignerPubkey,
+        remoteSignerPrivkey: old.remoteSignerPrivkey,
+        relays: relays,
+        status: Nip46SessionStatus.active,
+        createdAt: old.createdAt,
+        madeWithNotifications: true,
+      );
+      final controller = _buildController(
+        sessions: [
+          old,
+          made('stuck', old.relays),
+          made('moved', [kDiogelRelay, ...old.relays]),
+        ],
+      );
+      tester.view.physicalSize = const Size(1080, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _buildSubject(controller, push: FakeNip46Push()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No notifications:'), findsNothing);
+
+      await controller.setNotifyAboutRequests(true);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No notifications:'), findsNWidgets(2));
+      expect(find.textContaining('before you turned them on'), findsOneWidget);
+      expect(find.textContaining("hasn't moved"), findsOneWidget);
     });
 
     testWidgets('says when iOS Settings blocks it later', (tester) async {

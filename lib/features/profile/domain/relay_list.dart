@@ -149,3 +149,12 @@ List<String> remoteSigningRelays(
 ].where((url) => allowInsecure || !url.startsWith('ws://'))
     .take(maxOwnRelays)
     .toList();
+
+/// [relays] with [relay] first, unless it is null or its host is already
+/// there.
+List<String> withRelayFirst(String? relay, List<String> relays) {
+  if (relay == null) return relays;
+  final host = Uri.parse(relay).host;
+  if (relays.any((url) => Uri.tryParse(url)?.host == host)) return relays;
+  return [relay, ...relays];
+}

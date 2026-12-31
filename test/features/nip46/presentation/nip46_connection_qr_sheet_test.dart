@@ -72,6 +72,7 @@ void main() {
   Future<void> openSheet(
     WidgetTester tester, {
     Nip46QrScanner? scanner,
+    bool notify = false,
     FakeProfileRelayClient? lookups,
     Future<void>? holdSettings,
   }) async {
@@ -82,7 +83,9 @@ void main() {
       relayService: FakeNip46RelayService(),
       crypto: const DartNip46Crypto(DartNostrCryptoService()),
       ownRelays: (_) => const [RelayListEntry('wss://relay.example.com')],
+      notifyRelay: 'wss://relay.diogel.io',
     );
+    if (notify) await controller.setNotifyAboutRequests(true);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -137,6 +140,21 @@ void main() {
     expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
     expect(find.text('Copy'), findsNothing);
     expect(find.text('Cut'), findsNothing);
+  });
+
+  testWidgets("the token's list shows Diogel's relay with notifications on "
+      '(#59)', (tester) async {
+    await openSheet(tester, notify: true);
+    final pubkey = vaultController.state.activeIdentity!.publicKey;
+    ProviderScope.containerOf(
+          tester.element(find.byType(Nip46ConnectionQrSheet)),
+        )
+        .read(ownRelayListProvider(pubkey).notifier)
+        .known(const [RelayListEntry('wss://relay.example.com')]);
+    await tester.pumpAndSettle();
+    expect(find.text('wss://relay.diogel.io'), findsOneWidget);
+    expect(find.text('wss://relay.example.com'), findsOneWidget);
+    expect(find.textContaining('for notifications'), findsOneWidget);
   });
 
   // A bunker:// token names only relays in the user's own relay list, which
@@ -244,6 +262,7 @@ void main() {
           .known(const [RelayListEntry('wss://relay.example.com')]);
       await tester.pumpAndSettle();
       expect(find.text('wss://relay.example.com'), findsOneWidget);
+      expect(find.textContaining('diogel.io'), findsNothing);
 
       await tester.ensureVisible(generate);
       await tester.tap(find.text('Generate bunker:// token'));

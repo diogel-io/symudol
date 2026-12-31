@@ -154,6 +154,11 @@ class Nip46Controller extends StateNotifier<Nip46State> {
   /// defaults. A nostrconnect connection uses the client's relays instead,
   /// since those are the ones it listens on.
   final List<RelayListEntry>? Function(String? identityPubkey) _ownRelays;
+
+  /// Diogel's relay, which notifications need, or null where there are none
+  /// (#59). It is the one exception to the rule above, and only
+  /// [relayForNewConnections] decides when it applies.
+  final String? _notifyRelay;
   final DateTime Function() _now;
   final Random _random;
 
@@ -205,8 +210,10 @@ class Nip46Controller extends StateNotifier<Nip46State> {
     DateTime Function()? now,
     Duration requestTimeout = defaultRequestTimeout,
     bool backgroundSupported = true,
+    String? notifyRelay,
   })  : _requestTimeout = requestTimeout,
         _backgroundSupported = backgroundSupported,
+        _notifyRelay = notifyRelay,
         _sessionStore = sessionStore,
         _vaultService = vaultService,
         _vaultController = vaultController,
@@ -223,14 +230,22 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
   // ── public API ─────────────────────────────────────────────────────────────
 
+  /// Diogel's relay while the user wants notifications, for connections made
+  /// from now on; null otherwise. The user agreed to it with the switch.
+  String? get relayForNewConnections =>
+      state.notifyAboutRequests ? _notifyRelay : null;
+
   /// Generates a bunker:// token and starts waiting for a client connect
-  /// request, on the relays in the selected identity's relay list. Throws
-  /// [Nip46NoOwnRelayException] when there are none to use.
+  /// request, on the relays in the selected identity's relay list, with
+  /// [relayForNewConnections] first. Throws [Nip46NoOwnRelayException] when the
+  /// list has none to use: signing must not depend on Diogel's relay alone.
   Future<Nip46BunkerToken> initiateBunkerSession() async {
-    final sessionRelays = remoteSigningRelays(
+    final ownRelays = remoteSigningRelays(
       _ownRelays(_vaultService.activeIdentity?.publicKey) ?? const [],
     );
-    if (sessionRelays.isEmpty) throw const Nip46NoOwnRelayException();
+    if (ownRelays.isEmpty) throw const Nip46NoOwnRelayException();
+    final notifyRelay = relayForNewConnections;
+    final sessionRelays = withRelayFirst(notifyRelay, ownRelays);
     final sessionPrivkey = _generatePrivkey();
     final pubkey = _crypto.derivePublicKey(sessionPrivkey);
     final token = Nip46TokenCodec.generateBunkerToken(
@@ -247,6 +262,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       status: Nip46SessionStatus.pending,
       createdAt: _now(),
       pendingSecret: token.secret,
+      madeWithNotifications: notifyRelay != null,
     );
 
     await _sessionStore.saveSession(session);
@@ -378,6 +394,12 @@ class Nip46Controller extends StateNotifier<Nip46State> {
       connectedAt: _now(),
       pendingSecret: null,
       identityPubkey: identity,
+      // A bunker token already names its relays; a nostrconnect client is
+      // offered Diogel's when it asks (see [_withNotifyRelay]).
+      madeWithNotifications:
+          pending.initiatedBy == Nip46ConnectionInitiator.nostrconnect
+          ? relayForNewConnections != null
+          : null,
     );
 
     await _sessionStore.saveSession(approved);
@@ -1500,6 +1522,7 @@ class Nip46Controller extends StateNotifier<Nip46State> {
           );
 
         case Nip46Method.switchRelays:
+          session = await _withNotifyRelay(session);
           // The signer chooses the relays, and the client moves to the list
           // it answers with (NIP-46). This is the session's list, which also
           // corrects a client that still uses relays the session dropped when
@@ -1812,6 +1835,40 @@ class Nip46Controller extends StateNotifier<Nip46State> {
 
   /// Starts the session's relays, listening from just before its last use so
   /// requests sent while the app was closed arrive and older ones don't.
+  /// Adds Diogel's relay to a nostrconnect connection made with notifications
+  /// on, when its client asks which relays to use. Only then: a client that
+  /// never asks stays on the relays in its own code, where Diogel's relay
+  /// would see nothing (#59).
+  ///
+  /// Returns [session] unchanged when it can't be added.
+  Future<Nip46Session> _withNotifyRelay(Nip46Session session) async {
+    final relay = relayForNewConnections;
+    if (relay == null ||
+        !session.madeWithNotifications ||
+        session.usesRelay(relay)) {
+      return session;
+    }
+    try {
+      final moved = await _updateSession(
+        session.id,
+        (latest) =>
+            latest.copyWith(relays: withRelayFirst(relay, latest.relays)),
+      );
+      // Revoked meanwhile: its relays must not start again.
+      if (moved == null || _sessionById(moved.id) == null) return session;
+      // Listening there before the client is told to use it.
+      await _relayService.updateSessionRelays(
+        moved.id,
+        moved.relays,
+        moved.remoteSignerPubkey,
+      );
+      return moved;
+    } catch (e) {
+      diogelLog("Nip46Controller: could not add Diogel's relay", error: e);
+      return session;
+    }
+  }
+
   Future<void> _startRelays(Nip46Session session) {
     final lastSeen =
         session.lastUsedAt ?? session.connectedAt ?? session.createdAt;

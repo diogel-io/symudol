@@ -61,7 +61,7 @@ void main() {
   });
 
   // iOS shows the bare name if one is missing. The push service, in
-  // diogel-io/notifications, sends exactly these.
+  // diogel-io/cloch, sends exactly these.
   test('has the text for both names the push service sends', () {
     final strings = File(
       'ios/Runner/en.lproj/Localizable.strings',

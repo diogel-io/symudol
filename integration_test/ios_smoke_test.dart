@@ -87,6 +87,10 @@ void main() {
       expect(identity, isNotNull);
       expect(identity!.publicKey, matches(RegExp(r'^[0-9a-f]{64}$')));
 
+      // "Identity created successfully" would cover Lock Vault and take the
+      // tap meant for it.
+      await _pumpUntil(tester, find.byType(SnackBar), gone: true);
+
       // Lock from Settings.
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await _pumpUntil(tester, find.byIcon(Icons.settings));

@@ -97,6 +97,9 @@ final nip46ControllerProvider =
             : ref.read(ownRelayListProvider(pubkey)).knownEntries,
         notifier: background,
         backgroundSupported: ref.watch(nip46BackgroundSupportedProvider),
+        notifyRelay: ref.watch(nip46PushSupportedProvider)
+            ? kDiogelRelay
+            : null,
       );
       // Stop on the service's notification turns the setting off: the user
       // no longer wants remote signing in the background.

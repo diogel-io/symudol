@@ -430,6 +430,10 @@ class _SessionTile extends ConsumerWidget {
                   ),
                 ),
             ],
+            if (_notificationNote(ref) case final note?) ...[
+              const SizedBox(height: 8),
+              Text(note, style: Theme.of(context).textTheme.bodySmall),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
@@ -473,6 +477,26 @@ class _SessionTile extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Why this connection can't notify the user though they asked for it, or
+  /// null (#59).
+  String? _notificationNote(WidgetRef ref) {
+    ref.watch(nip46ControllerProvider.select((s) => s.notifyAboutRequests));
+    final relay = ref
+        .read(nip46ControllerProvider.notifier)
+        .relayForNewConnections;
+    if (relay == null ||
+        session.status != Nip46SessionStatus.active ||
+        session.usesRelay(relay)) {
+      return null;
+    }
+    if (!session.madeWithNotifications) {
+      return 'No notifications: it was made before you turned them on. '
+          'Revoke it and connect again to get them.';
+    }
+    return "No notifications: this app hasn't moved to Diogel's relay. If "
+        'that stays, revoke it and connect with a bunker:// token instead.';
   }
 
   /// The session's remembered decisions still in force, such as

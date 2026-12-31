@@ -33,7 +33,14 @@ void main() {
   });
 
   test('keeps the approved identity through storage and copyWith', () {
-    final approved = session.copyWith(identityPubkey: 'identity');
+    final approved = session.copyWith(
+      identityPubkey: 'identity',
+      madeWithNotifications: true,
+    );
+    expect(
+      Nip46Session.fromJson(approved.toJson()).madeWithNotifications,
+      isTrue,
+    );
 
     expect(approved.copyWith(usesNip04: true).identityPubkey, 'identity');
     expect(
@@ -43,7 +50,10 @@ void main() {
   });
 
   test('a session stored before it kept its identity has none', () {
-    final json = session.toJson()..remove('identityPubkey');
+    final json = session.toJson()
+      ..remove('identityPubkey')
+      ..remove('madeWithNotifications');
+    expect(Nip46Session.fromJson(json).madeWithNotifications, isFalse);
 
     expect(Nip46Session.fromJson(json).identityPubkey, isNull);
   });
