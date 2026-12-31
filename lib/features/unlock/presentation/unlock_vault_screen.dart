@@ -113,13 +113,13 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
 
     if (!mounted) return;
 
-    final state = ref.read(vaultControllerProvider);
-    if (state.failure != null) {
-      setState(() {
-        _pin = '';
-        _startLockout(state.lockoutRemaining);
-      });
-    }
+    // After a success too: in the background the vault can lock again before
+    // this screen is replaced, and a full PIN left here would stop the pad
+    // taking another (GHSA-r5rw-vx4p-jj56).
+    setState(() {
+      _pin = '';
+      _startLockout(ref.read(vaultControllerProvider).lockoutRemaining);
+    });
   }
 
   void _onNumberPressed(String number) {

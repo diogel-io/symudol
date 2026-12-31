@@ -315,6 +315,44 @@ void main() {
     expect(container.read(vaultStateProvider), isA<VaultLocked>());
   });
 
+  testWidgets('the PIN pad still works after an unlock that finished in the '
+      'background was locked again', (tester) async {
+    final store = _SlowUnlockStore();
+    await store.setBackgroundLockDelayMinutes(0);
+    final container = await pumpUnlockedApp(tester, store);
+    await container.read(vaultControllerProvider.notifier).lock();
+    await tester.pumpAndSettle();
+
+    Future<void> typePin() async {
+      for (final digit in '123456'.split('')) {
+        await tester.tap(find.text(digit));
+        await tester.pump();
+      }
+    }
+
+    final hold = store.hold = Completer<void>();
+    await typePin();
+    // No frames are drawn in the background, so the unlock screen stays.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    store.hold = null;
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    await typePin();
+    await tester.pumpAndSettle();
+
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+  });
+
   testWidgets('an unlock that finishes in the background locks after the '
       'delay', (tester) async {
     final container = await unlockWhileLeaving(tester, delayMinutes: 5);
