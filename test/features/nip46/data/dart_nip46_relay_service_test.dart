@@ -118,6 +118,30 @@ void main() {
       });
     });
 
+    test('a relay added later is subscribed the same way, and the first keeps '
+        'its connection', () async {
+      final since = DateTime.utc(2026, 10, 24, 11, 55);
+      final first = await start(since: since, authSigner: authEvent);
+      const added = 'wss://relay.diogel.io';
+
+      await service.updateSessionRelays(sessionId, [
+        added,
+        relayUrl,
+      ], signerPubkey);
+      await pump();
+
+      expect(first.closed, isFalse);
+      expect(sockets, hasLength(2));
+      final second = sockets.last;
+      expect(second.url, added);
+      expect(
+        second.sentOfType('REQ').single[2],
+        first.sentOfType('REQ').single[2],
+      );
+      await second.relay(['AUTH', 'challenge']);
+      expect(second.sentOfType('AUTH'), hasLength(1));
+    });
+
     test('a reconnect subscribes from just before the last confirmed one',
         () async {
       final first = await start(since: DateTime.utc(2026, 10, 24, 11));

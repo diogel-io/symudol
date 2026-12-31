@@ -41,6 +41,10 @@ class Nip46Session {
   /// session stored before this field existed until its next request.
   final String? identityPubkey;
 
+  /// Whether the user had notifications on when this connection was made, and
+  /// so agreed to Diogel's relay for it (#59).
+  final bool madeWithNotifications;
+
   const Nip46Session({
     required this.id,
     required this.clientPubkey,
@@ -60,7 +64,14 @@ class Nip46Session {
     this.usesNip04 = false,
     this.initiatedBy = Nip46ConnectionInitiator.bunker,
     this.identityPubkey,
+    this.madeWithNotifications = false,
   });
+
+  /// Whether [relay]'s host is one of this connection's relays.
+  bool usesRelay(String relay) {
+    final host = Uri.parse(relay).host;
+    return relays.any((url) => Uri.tryParse(url)?.host == host);
+  }
 
   Nip46Session copyWith({
     String? clientPubkey,
@@ -78,6 +89,7 @@ class Nip46Session {
     Object? pendingSecret = _sentinel,
     bool? usesNip04,
     String? identityPubkey,
+    bool? madeWithNotifications,
   }) {
     return Nip46Session(
       id: id,
@@ -99,6 +111,8 @@ class Nip46Session {
       usesNip04: usesNip04 ?? this.usesNip04,
       initiatedBy: initiatedBy,
       identityPubkey: identityPubkey ?? this.identityPubkey,
+      madeWithNotifications:
+          madeWithNotifications ?? this.madeWithNotifications,
     );
   }
 
@@ -121,6 +135,7 @@ class Nip46Session {
     'usesNip04': usesNip04,
     'initiatedBy': initiatedBy.name,
     'identityPubkey': identityPubkey,
+    'madeWithNotifications': madeWithNotifications,
   };
 
   factory Nip46Session.fromJson(Map<String, Object?> json) {
@@ -166,6 +181,7 @@ class Nip46Session {
       initiatedBy: Nip46ConnectionInitiator.values.asNameMap()[json['initiatedBy']] ??
           Nip46ConnectionInitiator.bunker,
       identityPubkey: json['identityPubkey'] as String?,
+      madeWithNotifications: json['madeWithNotifications'] as bool? ?? false,
     );
   }
 }

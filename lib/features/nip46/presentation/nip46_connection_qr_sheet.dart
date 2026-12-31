@@ -185,6 +185,10 @@ class _GenerateTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final relays = remoteSigningRelays(watchOwnRelays(ref) ?? const []);
+    ref.watch(nip46ControllerProvider.select((s) => s.notifyAboutRequests));
+    final notifyRelay = ref
+        .read(nip46ControllerProvider.notifier)
+        .relayForNewConnections;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -213,10 +217,16 @@ class _GenerateTab extends ConsumerWidget {
                     )
                   : Column(
                       children: [
-                        const Nip46RelayNote(
-                          'The token will use the relays in your relay list:',
+                        Nip46RelayNote(
+                          notifyRelay == null
+                              ? 'The token will use the relays in your relay '
+                                    'list:'
+                              : "The token will use Diogel's relay, for "
+                                    'notifications, and the relays in your '
+                                    'relay list:',
                         ),
-                        for (final relay in relays) Nip46RelayRow(relay),
+                        for (final relay in withRelayFirst(notifyRelay, relays))
+                          Nip46RelayRow(relay),
                       ],
                     ),
             ),

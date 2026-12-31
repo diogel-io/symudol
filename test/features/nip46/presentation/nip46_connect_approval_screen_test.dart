@@ -27,6 +27,7 @@ class _RecordingController extends Nip46Controller {
         relayService: FakeNip46RelayService(),
         crypto: DartNip46Crypto(const DartNostrCryptoService()),
         ownRelays: (_) => null,
+        notifyRelay: 'wss://relay.diogel.io',
       );
 
   final List<ApprovalTimeframe> approvedWith = [];
@@ -168,6 +169,17 @@ void main() {
       await tester.tap(find.text('Approve'));
       await tester.pump();
       expect(controller.approvedWith, hasLength(1));
+      await controller.rejectConnection();
+    });
+
+    testWidgets("says the app may move to Diogel's relay, only with "
+        'notifications on (#59)', (tester) async {
+      final controller = await pumpRequest(tester, 'sign_event:1');
+      expect(find.textContaining('relay.diogel.io'), findsNothing);
+      await controller.setNotifyAboutRequests(true);
+      await tester.pump();
+      expect(find.textContaining('relay.diogel.io'), findsOneWidget);
+      expect(find.text('Relays (1)'), findsOneWidget);
       await controller.rejectConnection();
     });
 

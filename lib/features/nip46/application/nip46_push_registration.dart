@@ -33,11 +33,11 @@ class Nip46PushRegistration {
     required String relay,
   }) : _push = push,
        _service = service,
-       _relayHost = Uri.parse(relay).host;
+       _relay = relay;
 
   final Nip46Push _push;
   final Nip46PushService _service;
-  final String _relayHost;
+  final String _relay;
 
   bool _on = false;
 
@@ -106,7 +106,7 @@ class Nip46PushRegistration {
   bool _canNotify(Nip46Session session) =>
       session.status == Nip46SessionStatus.active &&
       session.clientPubkey.isNotEmpty &&
-      session.relays.any((relay) => Uri.tryParse(relay)?.host == _relayHost);
+      session.usesRelay(_relay);
 
   Future<void> _register(List<Nip46Session> sessions) async {
     if (sessions.isEmpty) return;
