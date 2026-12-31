@@ -424,6 +424,24 @@ The screen uses a dummy PIN and touches no vault or key, but it is a diagnostic,
   kdf_benchmark, for review.
 - Expire the measuring build in App Store Connect once its figures are recorded.
 
+### Build with notifications (#59)
+
+A run with **notifications** ticked offers "Notify me about signing requests" in Remote Signer. Leave it
+off for a build that goes to the App Store until the privacy policy and the App Privacy answers cover
+Diogel's push service.
+
+```bash
+gh workflow run ios-testflight.yml --repo diogel-io/symudol --ref master -f notifications=true
+```
+
+To check a notification on an iPhone:
+
+1. Turn the switch on and allow notifications.
+2. Make a **new** `bunker://` token, connect an app that doesn't have the user's permission to sign
+   without asking, and leave Symudol. A connection made before the switch was on can't notify.
+3. Sign something in the app. The notification should arrive within a few seconds, and tapping it
+   should show the request after the unlock.
+
 ## Google Play listing
 
 The store listing lives in `fastlane/metadata/android/en-GB/`, in the layout Google Play tooling

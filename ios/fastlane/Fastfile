@@ -68,6 +68,8 @@ platform :ios do
     # A measuring build with the "Measure unlock speed" screen (#57). Never submit it to the App Store.
     kdf_benchmark = ENV["KDF_BENCHMARK"] == "true"
     build_args << "--dart-define=SYMUDOL_KDF_BENCHMARK=true" if kdf_benchmark
+    # Offers notifications about signing requests (#59).
+    build_args << "--dart-define=SYMUDOL_ENABLE_PUSH=true" if ENV["NOTIFICATIONS"] == "true"
 
     Dir.chdir(REPO_ROOT) do
       sh(*build_args)
