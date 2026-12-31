@@ -1733,6 +1733,38 @@ void main() {
         }
       }
 
+      test('a refused zap that waited for the unlock ends the request', () async {
+        final c = withStore(
+          FakeNip55PermissionStore()
+            ..grants.add(decryptGrant(const Nip44DecryptScope(null))),
+        );
+        final self = vaultController.state.activeIdentity!.publicKey;
+        final content = selfNip44('wallet backup');
+        await vaultController.lock();
+        await c.handleRawIntent({
+          'requestToken': 'zap-waiting',
+          'type': 'decrypt_zap_event',
+          'content': jsonEncode({
+            'kind': 9734,
+            'pubkey': self,
+            'tags': <Object?>[],
+            'content': content,
+          }),
+          'currentUser': self,
+          'callingPackage': 'com.example.app',
+          'callerCertificateSha256': 'AA:BB',
+          'transport': 'intent',
+        });
+        expect(c.state.isWaitingForUnlock, isTrue);
+
+        await vaultController.unlock('1234');
+        await c.resumePendingAfterUnlock();
+
+        expect(c.state.hasPendingExternalRequest, isFalse);
+        expect(gateway.completedExtras, isNull);
+        expect(gateway.rejectedTokens, ['zap-waiting']);
+      });
+
       test('approving with a timeframe answers once and saves no grant', () async {
         final store = FakeNip55PermissionStore();
         final c = withStore(store);

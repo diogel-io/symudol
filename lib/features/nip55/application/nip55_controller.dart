@@ -570,6 +570,23 @@ class Nip55Controller extends StateNotifier<Nip55State> {
         error: error.message,
       );
       state = state.copyWith(clearPendingIncoming: true);
+    } catch (error) {
+      // Anything else, such as a decrypt that fails or is refused, must end
+      // the request too: left pending, it would hold off the background lock
+      // and every other request (GHSA-m88f-hm7g-65wr).
+      const message = 'Unable to handle NIP-55 request';
+      state = state.copyWith(
+        isLoading: false,
+        failure: Nip55Failure(message, error),
+        clearPendingIncoming: true,
+        clearPendingSigningRequestId: true,
+        clearPendingPublicKeyRequest: true,
+        clearPendingCryptoRequest: true,
+      );
+      await _gateway.rejectNip55Intent(
+        requestToken: incoming.requestToken,
+        error: message,
+      );
     }
   }
 
