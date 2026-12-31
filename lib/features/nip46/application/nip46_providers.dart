@@ -6,6 +6,7 @@ import 'package:symudol/features/nip46/data/http_nip46_push_service.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_background_task.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_links.dart';
+import 'package:symudol/features/nip46/data/method_channel_nip46_notifications.dart';
 import 'package:symudol/features/nip46/data/method_channel_nip46_push.dart';
 import 'package:symudol/features/nip46/data/secure_storage_nip46_session_store.dart';
 import 'package:symudol/features/nip46/domain/nip46_pending_method_request.dart';
@@ -23,6 +24,7 @@ import 'nip46_background.dart';
 import 'nip46_controller.dart';
 import 'nip46_feature.dart';
 import 'nip46_link_handler.dart';
+import 'nip46_notification_handler.dart';
 import 'nip46_push.dart';
 import 'nip46_push_registration.dart';
 
@@ -61,6 +63,11 @@ final nip46PushProvider = Provider<Nip46Push>(
   (ref) => defaultTargetPlatform == TargetPlatform.iOS
       ? const MethodChannelNip46Push()
       : const NoopNip46Push(),
+);
+
+/// Taps on iOS notifications (#62).
+final nip46NotificationsProvider = Provider<Nip46Notifications>(
+  (ref) => MethodChannelNip46Notifications(),
 );
 
 /// Whether iOS lets Symudol show notifications, read when the setting shows.
@@ -165,8 +172,9 @@ final nip46ControllerProvider =
 /// [nip46ControllerProvider]: creating the controller opens its relays, which
 /// must only happen once Remote Signer is used (#26). A request can only be
 /// queued once the controller exists, so approving one can read it.
-final nip46ReviewQueueProvider =
-    StateProvider<List<Nip46PendingMethodRequest>>((ref) => const []);
+final nip46ReviewQueueProvider = StateProvider<List<Nip46PendingMethodRequest>>(
+  (ref) => const [],
+);
 
 /// The latest request refused because another identity is selected, as the
 /// controller last published it. The app watches this to tell the user, for

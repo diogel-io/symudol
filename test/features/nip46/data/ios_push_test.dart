@@ -60,6 +60,36 @@ void main() {
     }
   });
 
+  // A difference here would only look like a tap that says nothing (#62).
+  test('Swift and Dart use the same channel for taps', () {
+    final swift = File('ios/Runner/PushRegistration.swift').readAsStringSync();
+    final dart = File(
+      'lib/features/nip46/data/method_channel_nip46_notifications.dart',
+    ).readAsStringSync();
+
+    expect(swift, contains('"io.diogel.symudol/nip46_notifications"'));
+    expect(dart, contains("'io.diogel.symudol/nip46_notifications'"));
+    for (final method in ['takeOpened', 'clear']) {
+      expect(swift, contains('case "$method":'));
+      expect(dart, contains("'$method'"));
+    }
+    expect(swift, contains('invokeMethod("opened"'));
+    expect(dart, contains("call.method == 'opened'"));
+  });
+
+  // iOS drops the tap that started Symudol if the delegate is set later.
+  test('the tap handler is set before launch ends', () {
+    final swift = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    final set = swift.indexOf('.delegate = notificationTaps');
+    expect(set, isNonNegative);
+    expect(
+      set,
+      lessThan(
+        swift.indexOf('return super.application(application, didFinish'),
+      ),
+    );
+  });
+
   // iOS shows the bare name if one is missing. The push service, in
   // diogel-io/cloch, sends exactly these.
   test('has the text for both names the push service sends', () {

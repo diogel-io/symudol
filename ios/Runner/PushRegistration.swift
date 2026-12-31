@@ -86,3 +86,54 @@ final class PushRegistration {
     }
   }
 }
+
+/// What happens with a notification once it's here (#62). It answers
+/// `io.diogel.symudol/nip46_notifications`.
+///
+/// A tap only opens Symudol. The notification carries no request, so all Dart
+/// learns is that one was tapped; the request itself comes from the relay, and
+/// only after the unlock.
+final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
+  private var opened = false
+  private var channel: FlutterMethodChannel?
+
+  func attach(to registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "io.diogel.symudol/nip46_notifications",
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "takeOpened":
+        let opened = self?.opened ?? false
+        self?.opened = false
+        result(opened)
+      case "clear":
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  /// While Symudol is open the request itself is on the screen.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([])
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    opened = true
+    channel?.invokeMethod("opened", arguments: nil)
+    completionHandler()
+  }
+}

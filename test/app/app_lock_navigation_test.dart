@@ -22,6 +22,8 @@ import 'package:symudol/features/vault/application/vault_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../fakes/fake_nip46_notifications.dart';
+import '../fakes/fake_nip46_push.dart';
 import '../fakes/fake_nip46_session_store.dart';
 import '../fakes/fake_nip55_permission_store.dart';
 import '../fakes/fake_profile_network_store.dart';
@@ -144,6 +146,7 @@ void main() {
     bool nip46Enabled = true,
     MethodChannelNip46Background? background,
     Nip46BackgroundTask? backgroundTask,
+    FakeNip46Notifications? notifications,
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -167,6 +170,11 @@ void main() {
             nip46BackgroundProvider.overrideWithValue(background),
           if (backgroundTask != null)
             nip46BackgroundTaskProvider.overrideWithValue(backgroundTask),
+          if (notifications != null) ...[
+            nip46PushSupportedProvider.overrideWithValue(true),
+            nip46PushProvider.overrideWithValue(FakeNip46Push()),
+            nip46NotificationsProvider.overrideWithValue(notifications),
+          ],
           nip55PermissionStoreProvider.overrideWithValue(
             FakeNip55PermissionStore(),
           ),
@@ -375,7 +383,10 @@ void main() {
 
       expect(find.text('Unlock Vault').hitTestable(), findsWidgets);
       expect(find.text('Remote Signer Request'), findsNothing);
-      expect(container.read(nip46ControllerProvider).pendingApproval, isNotNull);
+      expect(
+        container.read(nip46ControllerProvider).pendingApproval,
+        isNotNull,
+      );
 
       await enterPin(tester);
       await openRemoteSigner(tester);
@@ -402,8 +413,10 @@ void main() {
       await tester.pumpAndSettle();
       final relay =
           container.read(nip46RelayServiceProvider) as FakeNip46RelayService;
-      final clientPubkey =
-          container.read(nip46ControllerProvider).pendingApproval!.clientPubkey;
+      final clientPubkey = container
+          .read(nip46ControllerProvider)
+          .pendingApproval!
+          .clientPubkey;
       expect(relay.capturedPublishes, isEmpty);
 
       await container.read(vaultControllerProvider.notifier).lock();
@@ -421,13 +434,15 @@ void main() {
       expect(published['tags'], [
         ['p', clientPubkey],
       ]);
-      final response = jsonDecode(
-        const DartNostrCryptoService().nip44Decrypt(
-          privateKeyHex: _clientPrivkey,
-          peerPubkeyHex: published['pubkey'] as String,
-          ciphertext: published['content'] as String,
-        ),
-      ) as Map<String, Object?>;
+      final response =
+          jsonDecode(
+                const DartNostrCryptoService().nip44Decrypt(
+                  privateKeyHex: _clientPrivkey,
+                  peerPubkeyHex: published['pubkey'] as String,
+                  ciphertext: published['content'] as String,
+                ),
+              )
+              as Map<String, Object?>;
       expect(response['error'], isNotNull);
       expect(response['result'], isNull);
 
@@ -641,6 +656,50 @@ void main() {
 
       expect(find.text('Approval Request').hitTestable(), findsOneWidget);
       expect(find.textContaining('a remote note'), findsWidgets);
+    });
+
+    testWidgets('a tapped notification leads to it after the unlock (#62)', (
+      tester,
+    ) async {
+      final notifications = FakeNip46Notifications();
+      final container = await pumpUnlockedApp(
+        tester,
+        notifications: notifications,
+      );
+      await connectClient(tester, container);
+      await container.read(vaultControllerProvider.notifier).lock();
+      await tester.pumpAndSettle();
+
+      notifications.tap();
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Vault').hitTestable(), findsWidgets);
+      await enterPin(tester);
+      // The relay sends the request a little after the unlock.
+      await sendSignEvent(tester, container, 'tapped-1');
+
+      expect(find.text('Approval Request').hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 20));
+      expect(find.textContaining('Nothing is waiting'), findsNothing);
+    });
+
+    testWidgets('a tapped notification with no request says so (#62)', (
+      tester,
+    ) async {
+      final notifications = FakeNip46Notifications();
+      final container = await pumpUnlockedApp(
+        tester,
+        notifications: notifications,
+      );
+      await container.read(vaultControllerProvider.notifier).lock();
+      await tester.pumpAndSettle();
+
+      notifications.tap();
+      await enterPin(tester);
+      expect(find.textContaining('Nothing is waiting'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(find.textContaining('Nothing is waiting'), findsOneWidget);
     });
 
     testWidgets('one held while locked is shown after the unlock (#29)', (
