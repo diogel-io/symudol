@@ -156,10 +156,12 @@ class DartNostrCryptoService implements NostrCryptoService {
     required String privateKeyHex,
     required Map<String, Object?> eventJson,
   }) {
+    final signerPubkey = derivePublicKey(privateKeyHex);
     final anonPayload = _anonTagPayload(eventJson);
     if (anonPayload == null) {
       return _decryptLegacyZapContent(
         privateKeyHex: privateKeyHex,
+        signerPubkey: signerPubkey,
         eventJson: eventJson,
       );
     }
@@ -174,7 +176,6 @@ class DartNostrCryptoService implements NostrCryptoService {
       throw const NostrCryptoException('Private zap recipient pubkey missing');
     }
 
-    final signerPubkey = derivePublicKey(privateKeyHex);
     final decryptKey = recipientPubkey!.toLowerCase() == signerPubkey
         ? privateKeyHex
         : _senderPrivateZapKey(
@@ -186,6 +187,7 @@ class DartNostrCryptoService implements NostrCryptoService {
     final peerPubkey = recipientPubkey.toLowerCase() == signerPubkey
         ? eventPubkey
         : recipientPubkey;
+    _refuseOwnKeyAsZapPeer(peerPubkey, signerPubkey);
 
     final decrypted = anonPayload.contains('?iv=')
         ? nip04Decrypt(
@@ -225,8 +227,23 @@ class DartNostrCryptoService implements NostrCryptoService {
     return NostrKeyPairs.verify(event.pubkey, event.id, event.sig);
   }
 
+  /// A zap is never decrypted with the account's own key as the other party:
+  /// the caller supplies the event, so it could wrap any data the account
+  /// encrypted to itself and read it on a remembered decrypt
+  /// (GHSA-m88f-hm7g-65wr). A received zap names the account in its `p` tag
+  /// and the sender in `pubkey`, so it is not affected. The Kotlin
+  /// `Nip55NativeCrypto.decryptZapEvent` has the same rule.
+  void _refuseOwnKeyAsZapPeer(String peerPubkey, String signerPubkey) {
+    if (peerPubkey.toLowerCase() == signerPubkey) {
+      throw const NostrCryptoException(
+        'A zap cannot be decrypted with the account itself as the other party',
+      );
+    }
+  }
+
   String _decryptLegacyZapContent({
     required String privateKeyHex,
+    required String signerPubkey,
     required Map<String, Object?> eventJson,
   }) {
     final content = eventJson['content'];
@@ -237,6 +254,7 @@ class DartNostrCryptoService implements NostrCryptoService {
     if (pubkey is! String || !_isHex64(pubkey)) {
       throw const NostrCryptoException('Zap event pubkey is invalid');
     }
+    _refuseOwnKeyAsZapPeer(pubkey, signerPubkey);
     return nip44Decrypt(
       privateKeyHex: privateKeyHex,
       peerPubkeyHex: pubkey,

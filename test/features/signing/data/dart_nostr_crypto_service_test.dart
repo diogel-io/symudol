@@ -303,6 +303,68 @@ void main() {
       );
     });
 
+    group('decryptZapEvent refuses the account as the other party', () {
+      // The caller builds the event, so it could wrap any data the account
+      // encrypted to itself (GHSA-m88f-hm7g-65wr).
+      const own =
+          '0000000000000000000000000000000000000000000000000000000000000002';
+      final self = NostrKeyPairs(private: own).public;
+      final other = NostrKeyPairs(
+        private:
+            '0000000000000000000000000000000000000000000000000000000000000001',
+      ).public;
+      final nip44 = crypto.nip44Encrypt(
+        privateKeyHex: own,
+        peerPubkeyHex: self,
+        plaintext: 'own secret',
+      );
+      final nip04 = crypto.nip04Encrypt(
+        privateKeyHex: own,
+        peerPubkeyHex: self,
+        plaintext: '{"kind":9733,"content":"own secret"}',
+      );
+
+      for (final (name, event) in [
+        ('content', {'pubkey': self, 'content': nip44}),
+        ('content, uppercase', {'pubkey': self.toUpperCase(), 'content': nip44}),
+        (
+          'content with a p tag for someone else',
+          {
+            'pubkey': self,
+            'content': nip44,
+            'tags': [
+              ['p', other],
+            ],
+          },
+        ),
+        (
+          'an anon tag',
+          {
+            'pubkey': self.toUpperCase(),
+            'content': '',
+            'created_at': 1,
+            'tags': [
+              ['p', self],
+              ['anon', nip04],
+            ],
+          },
+        ),
+      ]) {
+        test(name, () {
+          expect(
+            () => crypto.decryptZapEvent(privateKeyHex: own, eventJson: event),
+            throwsA(
+              isA<NostrCryptoException>().having(
+                (e) => e.message,
+                'message',
+                contains('the account itself'),
+              ),
+            ),
+          );
+        });
+      }
+    });
+
     test('NIP-44 rejects tampered ciphertext', () {
       final alice = NostrKeyPairs(
         private:

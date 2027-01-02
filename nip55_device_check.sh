@@ -44,6 +44,7 @@ SCENARIOS=(
   provider_after_grant
   provider_columns
   provider_bound
+  provider_zap_self_decrypt
   provider_self_decrypt
   provider_decrypt_zap_event
   intent_sign_message_event_serialisation
@@ -73,6 +74,8 @@ hint() {
       echo "Nothing to tap. Keep Symudol unlocked." ;;
     provider_decrypt_zap_event)
       echo "Approve decrypting the zap event and remember it. Keep Symudol unlocked." ;;
+    provider_zap_self_decrypt)
+      echo "Approve NIP-04 encrypt to your own key, just once. Nothing else should appear. Keep Symudol unlocked." ;;
     intent_sign_message_event_serialisation)
       echo "Symudol should refuse this by itself. Do not approve anything. Waits up to 30 s." ;;
     intent_forged_identity)
@@ -89,7 +92,7 @@ timeout_for() {
     provider_before_grant | provider_sign_message_event_serialisation) echo 40 ;;
     intent_sign_message_event_serialisation | intent_forged_identity) echo 45 ;;
     provider_after_grant | provider_columns | provider_bound | provider_self_decrypt) echo 75 ;;
-    provider_broad_grant | provider_decrypt_zap_event) echo 165 ;;
+    provider_broad_grant | provider_decrypt_zap_event | provider_zap_self_decrypt) echo 165 ;;
     intent_nip44_round_trip | intent_nip04_round_trip) echo 195 ;;
     *) echo 135 ;;
   esac

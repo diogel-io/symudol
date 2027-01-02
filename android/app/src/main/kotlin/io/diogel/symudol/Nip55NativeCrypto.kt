@@ -122,6 +122,11 @@ object Nip55NativeCrypto {
      * the sender's pubkey from the P tag (or the event pubkey if no P tag),
      * and NIP-04 decrypt the content field.
      *
+     * The caller supplies the event, so it could wrap any data the account encrypted to itself.
+     * When the other party would be the account's own key it is refused (GHSA-m88f-hm7g-65wr);
+     * the Dart `DartNostrCryptoService.decryptZapEvent`, which a refused request falls back to,
+     * has the same rule. Received private zaps are decrypted there, from their `anon` tag.
+     *
      * Returns the decrypted content string, or null on failure.
      */
     fun decryptZapEvent(privateKey: ByteArray, eventJson: String): String? {
@@ -147,12 +152,22 @@ object Nip55NativeCrypto {
                 peerPubkey = event.optString("pubkey", null)
             }
             if (peerPubkey == null) return null
+            if (isOwnKey(privateKey, peerPubkey)) {
+                DiogelLog.w(TAG, "decryptZapEvent: refused, the other party is the account itself")
+                return null
+            }
 
             nip04Decrypt(privateKey, peerPubkey, content)
         } catch (e: Exception) {
             DiogelLog.e(TAG, "decryptZapEvent failed", e)
             null
         }
+    }
+
+    /** Whether [peerPubkeyHex] is [privateKey]'s own key, compared as curve points, not text. */
+    private fun isOwnKey(privateKey: ByteArray, peerPubkeyHex: String): Boolean {
+        val peer = Secp256k1.pointFromHex(peerPubkeyHex) ?: return false
+        return peer.x == Secp256k1.multiply(Secp256k1.G, privateKey)?.x
     }
 
     // ── ECDH shared secret ───────────────────────────────────────────────
