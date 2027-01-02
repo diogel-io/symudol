@@ -373,15 +373,16 @@ object Scenarios {
         },
 
         Scenario("provider_decrypt_zap_event", "decrypt_zap_event: intent, then provider", 150_000) {
-            // A private zap's content is NIP-04, addressed between the user and its p tag. The
-            // remembered nip04_encrypt makes one; the intent remembers decrypt_zap_event.
+            // A private zap received from the peer: its anon tag is the NIP-04 ciphertext of a kind
+            // 9733 event. The key shared with the peer is the same both ways, so the remembered
+            // nip04_encrypt makes one; the intent remembers decrypt_zap_event.
             val pubkey = requirePubkey() ?: return@Scenario
-            val plaintext = "private zap ${now()}"
+            val plaintext = Nostr.unsignedEvent(9733, "private zap ${now()}", now())
             query("nip04_encrypt", arrayOf(plaintext, Nostr.PEER_PUBKEY, pubkey)) { encrypted ->
                 if (encrypted !is ProviderAnswer.Answered) {
                     return@query fail("nip04_encrypt ${encrypted.describe()}: run intent_nip04_round_trip first")
                 }
-                val zap = Nostr.zapRequest(Nostr.PEER_PUBKEY, encrypted.result, now())
+                val zap = Nostr.privateZap(Nostr.PEER_PUBKEY, pubkey, encrypted.result, now())
                 launch(Signer.intent("decrypt_zap_event", zap, mapOf("id" to "zap", "current_user" to pubkey))) { code, data ->
                     if (answer(code, data) != plaintext) {
                         return@launch fail("intent decrypt_zap_event did not return the plaintext (result code $code)")

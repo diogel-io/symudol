@@ -128,10 +128,12 @@ object Nip55NativeCrypto {
         return try {
             val event = JSONObject(eventJson)
             val content = event.optString("content", "")
-            if (content.isEmpty()) return "" // No content to decrypt
+            val tags = event.optJSONArray("tags")
+            // A private zap's ciphertext is in its `anon` tag and its content is empty. Only Dart
+            // reads that form, so give no answer here and let the provider ask Dart.
+            if (content.isEmpty() || hasTag(tags, "anon")) return null
 
             var peerPubkey: String? = null
-            val tags = event.optJSONArray("tags")
             if (tags != null) {
                 for (i in 0 until tags.length()) {
                     val tag = tags.optJSONArray(i)
@@ -162,6 +164,9 @@ object Nip55NativeCrypto {
             ?: throw IllegalArgumentException("ECDH multiplication failed")
         return bigIntTo32Bytes(sharedPoint.x)
     }
+
+    private fun hasTag(tags: JSONArray?, name: String): Boolean =
+        tags != null && (0 until tags.length()).any { tags.optJSONArray(it)?.optString(0) == name }
 
     // ── NIP-44 v2 internals (matches nostr-tools / Dart implementation) ──
 
