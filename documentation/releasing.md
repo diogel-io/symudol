@@ -403,9 +403,19 @@ Done once, by hand, before the first build:
 
 ### Export compliance
 
-`ios/Runner/Info.plist` does not set `ITSAppUsesNonExemptEncryption` yet (#64), so each build waits
-in App Store Connect until someone answers the encryption question. Answer it by hand for each
-build until #64 is decided.
+Each build waits in App Store Connect until someone answers the encryption question (#64). Answer it
+by hand, under **Manage** beside the build:
+
+- The app uses encryption: standard algorithms, in addition to the encryption within Apple's
+  operating system. None are proprietary.
+- It will not be available in France.
+
+Apple then asks for no documents. The reasons, and what to do before offering the app in France, are
+in the workspace record `10-products/symudol/releases/export-compliance.md`.
+
+Don't set `ITSAppUsesNonExemptEncryption` to `true` in `ios/Runner/Info.plist` without an
+`ITSEncryptionExportComplianceCode`: Apple refuses the upload. It gives that code only after
+reviewing a document, which is needed once the app is offered in France.
 
 ### Measuring build (#57)
 
