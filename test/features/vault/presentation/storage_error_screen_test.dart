@@ -101,6 +101,23 @@ void main() {
     expect(await store.getWrappedDek(), isNull);
   });
 
+  testWidgets('erasing is followed up as any other wipe', (tester) async {
+    await pumpApp(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(StorageErrorScreen)),
+    );
+    final before = container.read(nip55PermissionControllerProvider.notifier);
+    store.shouldThrowStorageError = false;
+
+    await eraseAndConfirm(tester);
+
+    // Trusted apps starts again rather than showing what was erased.
+    expect(
+      container.read(nip55PermissionControllerProvider.notifier),
+      isNot(same(before)),
+    );
+  });
+
   testWidgets('an erase that fails says so and can be tried again', (
     tester,
   ) async {

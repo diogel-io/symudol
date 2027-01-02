@@ -340,10 +340,13 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     final previousWasUnlocked = previous?.vaultState is VaultUnlocked;
     final isUnlocked = next.vaultState is VaultUnlocked;
 
-    // The vault was wiped (#20): Trusted apps must not show stale grants.
+    // The vault was wiped (#20): Trusted apps must not show stale grants. One
+    // that couldn't be read was never seen as a vault, so erasing it shows only
+    // as the storage error ending.
     if (next.vaultState is NoVault &&
+        !next.storageUnreadable &&
         previous != null &&
-        previous.vaultState is! NoVault) {
+        (previous.vaultState is! NoVault || previous.storageUnreadable)) {
       ref.invalidate(nip55PermissionControllerProvider);
       _nip46Links?.onVaultWiped();
     }
