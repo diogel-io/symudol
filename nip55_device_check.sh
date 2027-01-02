@@ -44,9 +44,9 @@ SCENARIOS=(
   provider_after_grant
   provider_columns
   provider_bound
+  provider_zap_self_decrypt
   provider_self_decrypt
   provider_decrypt_zap_event
-  provider_zap_self_decrypt
   intent_sign_message_event_serialisation
   provider_sign_message_event_serialisation
   intent_forged_identity
