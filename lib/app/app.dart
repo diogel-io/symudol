@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/unlock/presentation/unlock_vault_screen.dart';
 import '../features/vault/presentation/setup_vault_screen.dart';
+import '../features/vault/presentation/storage_error_screen.dart';
 import '../features/navigation/presentation/main_navigation_screen.dart';
 import '../features/nip55/application/nip55_controller.dart';
 import '../features/nip55/application/nip55_providers.dart';
@@ -366,10 +367,13 @@ class DiogelAppState extends ConsumerState<DiogelApp>
     final previousWasUnlocked = previous?.vaultState is VaultUnlocked;
     final isUnlocked = next.vaultState is VaultUnlocked;
 
-    // The vault was wiped (#20): Trusted apps must not show stale grants.
+    // The vault was wiped (#20): Trusted apps must not show stale grants. One
+    // that couldn't be read was never seen as a vault, so erasing it shows only
+    // as the storage error ending.
     if (next.vaultState is NoVault &&
+        !next.storageUnreadable &&
         previous != null &&
-        previous.vaultState is! NoVault) {
+        (previous.vaultState is! NoVault || previous.storageUnreadable)) {
       ref.invalidate(nip55PermissionControllerProvider);
       _nip46Links?.onVaultWiped();
       // Here too, not only in Nip46PushRegistration: a wipe from Forgot PIN can
@@ -580,13 +584,17 @@ class DiogelAppState extends ConsumerState<DiogelApp>
         theme: DiogelTheme.darkTheme,
         home: isLoading && vaultState is NoVault
             ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-            : _getHome(vaultState),
+            : _getHome(
+                vaultState,
+                storageUnreadable: controllerState.storageUnreadable,
+              ),
       ),
     );
   }
 
-  Widget _getHome(VaultState state) {
+  Widget _getHome(VaultState state, {required bool storageUnreadable}) {
     return switch (state) {
+      NoVault() when storageUnreadable => const StorageErrorScreen(),
       NoVault() => const SetupVaultScreen(),
       VaultLocked() || SessionExpired() => const UnlockVaultScreen(),
       VaultUnlocked() => const MainNavigationScreen(),

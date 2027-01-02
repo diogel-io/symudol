@@ -1,12 +1,13 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:symudol/app/secure_storage_options.dart';
 import 'package:symudol/features/identity/domain/vault_identity.dart';
 import 'package:symudol/features/vault/data/secure_storage_vault_store.dart';
 import 'package:symudol/features/vault/data/vault_identity_record.dart';
 import 'package:symudol/features/vault/domain/vault_crypto_service.dart';
 import 'package:symudol/features/vault/domain/vault_key_envelope.dart';
 import 'package:symudol/features/vault/domain/vault_lockout.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -168,6 +169,43 @@ void main() {
             wOptions: any(named: 'wOptions'),
             webOptions: any(named: 'webOptions'),
           )).called(1);
+    });
+
+    group('storage that cannot be opened (GHSA-qgvj-2c7p-3wm7)', () {
+      final broken = PlatformException(code: 'Exception encountered');
+
+      test('a failed read is reported and deletes nothing', () async {
+        when(() => mockStorage.read(key: any(named: 'key'))).thenThrow(broken);
+        when(() => mockStorage.readAll()).thenThrow(broken);
+
+        await expectLater(
+          vaultStore.getWrappedDek(),
+          throwsA(isA<PlatformException>()),
+        );
+        await expectLater(
+          vaultStore.getIdentities(),
+          throwsA(isA<PlatformException>()),
+        );
+
+        verifyNever(() => mockStorage.delete(key: any(named: 'key')));
+        verifyNever(
+          () => mockStorage.deleteAll(aOptions: any(named: 'aOptions')),
+        );
+      });
+
+      test('clearAll erases it with the options that can', () async {
+        when(() => mockStorage.deleteAll()).thenThrow(broken);
+        when(
+          () => mockStorage.deleteAll(aOptions: eraseBrokenStorageOptions),
+        ).thenAnswer((_) async {});
+
+        await vaultStore.clearAll();
+
+        verifyInOrder([
+          () => mockStorage.deleteAll(),
+          () => mockStorage.deleteAll(aOptions: eraseBrokenStorageOptions),
+        ]);
+      });
     });
 
     group('key envelope (#16)', () {

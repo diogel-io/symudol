@@ -133,4 +133,48 @@ void main() {
 
     expect(await store.listGrants(), isEmpty);
   });
+
+  test('a failed read keeps the stored grants (GHSA-qgvj-2c7p-3wm7)', () async {
+    final stored = _grant(
+      'kind-1',
+      const SignEventScope(1),
+      PermissionDecision.reject,
+    );
+    FlutterSecureStorage.setMockInitialValues({
+      _key: jsonEncode([stored.toJson()]),
+    });
+    final store = SecureStorageNip55PermissionStore(storage: _FailsOnce());
+
+    await expectLater(store.listGrants(), throwsStateError);
+    await store.saveGrant(
+      _grant('kind-7', const SignEventScope(7), PermissionDecision.allow),
+    );
+
+    expect((await store.listGrants()).map((grant) => grant.id), [
+      'kind-1',
+      'kind-7',
+    ]);
+  });
+}
+
+/// Fails its first read, as a passing Keystore error does.
+class _FailsOnce extends FlutterSecureStorage {
+  static bool _failed = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) {
+    if (!_failed) {
+      _failed = true;
+      throw StateError('Simulated read error');
+    }
+    return super.read(key: key);
+  }
 }

@@ -136,6 +136,35 @@ void main() {
     },
   );
 
+  test('iOS: a check that storage cut short runs again on a retry', () async {
+    final store = await storeWithVault();
+    store.shouldThrowStorageError = true;
+    final marker = FakeInstallMarker();
+    final service = serviceFor(store, marker, ios: true);
+    await expectLater(service.init(), throwsA(anything));
+    expect(marker.present, isFalse);
+
+    store.shouldThrowStorageError = false;
+    await service.init();
+
+    expect(service.state, isA<NoVault>());
+    expect(marker.present, isTrue);
+  });
+
+  test('iOS: a vault made after the check failed is kept', () async {
+    final store = FakeVaultStore();
+    final marker = FakeInstallMarker()..throwOnRead = true;
+    final service = serviceFor(store, marker, ios: true);
+    await service.init();
+    await service.createVault('123456');
+
+    marker.throwOnRead = false;
+    final next = serviceFor(store, marker, ios: true);
+    await next.init();
+
+    expect(next.state, isA<VaultLocked>());
+  });
+
   test('iOS: the check runs once per process', () async {
     final store = FakeVaultStore();
     final marker = FakeInstallMarker();
