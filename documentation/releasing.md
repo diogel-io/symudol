@@ -315,9 +315,9 @@ newer Android versions. Treat it as a security incident under [SECURITY.md](../S
 
 Nobody on the team has a Mac, so iOS builds are signed and uploaded from GitHub's macOS runners.
 **Actions → iOS TestFlight → Run workflow** (`.github/workflows/ios-testflight.yml`), from
-`master`, builds a signed release and uploads it to **internal** TestFlight. It adds no tester
-groups, so nobody can install the build until testers are added by hand in App Store Connect
-(#56). Builds expire after 90 days.
+`master`, builds a signed release and uploads it to **internal** TestFlight. The upload names no
+tester group; the "Symudol internal" group picks up each build by itself (see
+[Internal testers](#internal-testers)). Builds expire after 90 days.
 
 ```bash
 gh workflow run ios-testflight.yml --repo diogel-io/symudol --ref master
@@ -400,6 +400,32 @@ Done once, by hand, before the first build:
   Store keep working: Apple re-signs what it distributes.
 - **`MATCH_PASSWORD`:** run `bundle exec fastlane match change_password` from `ios/`, then replace
   the secret.
+
+### Internal testers
+
+Testers install builds from the **"Symudol internal"** TestFlight group, an internal group with
+automatic distribution turned on, so every build that finishes processing reaches it with no
+step in the workflow. Internal testers must be App Store Connect users on the team (up to 100),
+so the group stays small: people testing Symudol, nobody else. There is no external group or
+public link; those need Beta App Review and the encryption answer (#64) first.
+
+To add a tester, in App Store Connect:
+
+1. **Users and Access → +**: invite their Apple ID with the role that gives the least access
+   (any role can be an internal tester; never Admin), and under **Apps** give access to Symudol
+   only.
+2. Once they accept, open **Symudol → TestFlight → Symudol internal → Testers → +** and add them.
+   TestFlight emails them an invite; they open it on the iPhone.
+
+To remove a tester, remove them from the group, then remove the user from **Users and Access**,
+for example once a borrowed iPhone goes back to its owner.
+
+Each new build still waits in **Missing Compliance** until the encryption question is answered
+(see [Export compliance](#export-compliance)); only then does it reach the group. Testers follow
+[ios-testflight-checks.md](ios-testflight-checks.md), which also records the latest run.
+
+One-time setup: **Symudol → TestFlight → Internal Testing → +**, name the group
+`Symudol internal`, and turn on **Enable automatic distribution**.
 
 ### Export compliance
 
