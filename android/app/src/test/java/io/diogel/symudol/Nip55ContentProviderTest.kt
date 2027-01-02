@@ -368,6 +368,44 @@ class Nip55ContentProviderTest {
         assertEquals(mapOf("signature" to "hello", "result" to "hello", "event" to "hello"), row)
     }
 
+    /** A zap event from [otherPubKey] to the account, with [content] and an `anon` tag if given. */
+    private fun receivedZap(content: String, vararg anon: String) = JSONObject()
+        .put("kind", 9734)
+        .put("pubkey", otherPubKey)
+        .put("content", content)
+        .put("tags", JSONArray().put(JSONArray().put("p").put(pubKey)).apply {
+            if (anon.isNotEmpty()) put(JSONArray(anon.toList()))
+        })
+        .toString()
+
+    @Test
+    fun aPrivateZapIsDecryptedByDart() {
+        // Its ciphertext is in the `anon` tag, which only Dart reads; native once answered "".
+        Nip55ContentProvider.nativeCryptoSound = { true }
+        grants(grant("nip04_encrypt"), grant("decrypt_zap_event"))
+        val ciphertext = query("NIP04_ENCRYPT", "zap note", otherPubKey, pubKey)!!.row().getValue("result")!!
+
+        for (zap in listOf(receivedZap("", "anon", ciphertext), receivedZap(ciphertext, "anon", ciphertext))) {
+            askedFlutter.clear()
+            val row = viaFlutter { query("DECRYPT_ZAP_EVENT", zap, "", pubKey) }!!.row()
+
+            assertEquals(listOf("decrypt_zap_event"), askedFlutter)
+            val dart = "dart-decrypt_zap_event"
+            assertEquals(mapOf("signature" to dart, "result" to dart, "event" to dart), row)
+        }
+    }
+
+    @Test
+    fun aZapNativeCryptoCannotReadIsNotAnsweredWithoutDart() {
+        // No engine attached: null, so the client falls back to the intent, never an empty answer.
+        Nip55ContentProvider.nativeCryptoSound = { true }
+        grants(grant("decrypt_zap_event"))
+
+        for (zap in listOf(receivedZap("", "anon", "AAAA?iv=AAAA"), receivedZap("", "anon"), receivedZap(""))) {
+            assertNull(zap, query("DECRYPT_ZAP_EVENT", zap, "", pubKey))
+        }
+    }
+
     @Test
     fun decryptZapEventCarriesSignatureResultAndEventColumns() {
         grants(grant("nip04_encrypt"), grant("decrypt_zap_event"))

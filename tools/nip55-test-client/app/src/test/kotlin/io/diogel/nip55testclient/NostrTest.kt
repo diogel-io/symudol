@@ -41,6 +41,17 @@ class NostrTest {
     }
 
     @Test
+    fun `privateZap is a kind 9734 from the sender with its ciphertext in the anon tag`() {
+        val sender = "c".repeat(64)
+        val zap = JSONObject(Nostr.privateZap(sender, pubkey, "cipher?iv=abc", 1_700_000_000))
+
+        assertEquals(9734, zap.getInt("kind"))
+        assertEquals(sender, zap.getString("pubkey"))
+        assertEquals("", zap.getString("content"))
+        assertEquals("""[["p","$pubkey"],["anon","cipher?iv=abc"]]""", zap.getJSONArray("tags").toString())
+    }
+
+    @Test
     fun `zapRequest is a kind 9734 addressed by its p tag`() {
         val zap = JSONObject(Nostr.zapRequest(pubkey, "cipher?iv=abc", 1_700_000_000))
 

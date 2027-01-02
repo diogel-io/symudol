@@ -56,8 +56,26 @@ object Nostr {
             .toString()
 
     /**
-     * A NIP-57 zap request (kind 9734) with a private zap's encrypted [content], addressed to
-     * [recipient] by its `p` tag. `decrypt_zap_event` decrypts it between the user and that tag.
+     * A received private zap (kind 9734), from [sender] to [recipient]: its content is empty and
+     * its `anon` tag holds [ciphertext], an encrypted kind 9733 event.
+     */
+    fun privateZap(sender: String, recipient: String, ciphertext: String, createdAt: Long): String =
+        JSONObject()
+            .put("kind", 9734)
+            .put("pubkey", sender)
+            .put("content", "")
+            .put(
+                "tags",
+                JSONArray()
+                    .put(JSONArray().put("p").put(recipient))
+                    .put(JSONArray().put("anon").put(ciphertext)),
+            )
+            .put("created_at", createdAt)
+            .toString()
+
+    /**
+     * A zap request (kind 9734) with its ciphertext in [content], the older form, addressed to
+     * [recipient] by its `p` tag. A private zap is a [privateZap].
      */
     fun zapRequest(recipient: String, content: String, createdAt: Long): String =
         JSONObject()
