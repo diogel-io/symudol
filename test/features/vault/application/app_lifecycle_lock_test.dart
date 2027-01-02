@@ -14,6 +14,7 @@ import 'package:symudol/features/nip55/domain/nip55_permission_store.dart';
 import 'package:symudol/features/profile/application/profile_providers.dart';
 import 'package:symudol/features/profile/data/relay_profile_service.dart';
 import 'package:symudol/features/vault/application/vault_providers.dart';
+import 'package:symudol/features/vault/domain/vault_key_envelope.dart';
 import 'package:symudol/features/vault/domain/vault_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,6 +108,17 @@ class _PermissionStore implements Nip55PermissionStore {
 
   @override
   Future<void> clearAll() async {}
+}
+
+/// Holds an unlock until [hold] completes, as a slow PIN check does.
+class _SlowUnlockStore extends FakeVaultStore {
+  Completer<void>? hold;
+
+  @override
+  Future<VaultKeyEnvelope?> getKeyEnvelope() async {
+    await hold?.future;
+    return super.getKeyEnvelope();
+  }
 }
 
 void main() {
@@ -252,6 +264,174 @@ void main() {
 
     final state = container.read(vaultStateProvider);
     expect(state, isA<VaultUnlocked>());
+  });
+
+  // ── An unlock that finishes in the background (GHSA-r5rw-vx4p-jj56) ───────
+
+  /// Locks the vault, types the PIN, leaves Symudol before the PIN check has
+  /// finished, then lets it finish.
+  Future<ProviderContainer> unlockWhileLeaving(
+    WidgetTester tester, {
+    required int delayMinutes,
+    Future<void> Function(ProviderContainer container)? beforeUnlock,
+  }) async {
+    final store = _SlowUnlockStore();
+    await store.setBackgroundLockDelayMinutes(delayMinutes);
+    final container = await pumpUnlockedApp(tester, store);
+    // An identity, so that there is a key to sync.
+    await container
+        .read(vaultControllerProvider.notifier)
+        .createIdentity(displayName: 'Test');
+    await container.read(vaultControllerProvider.notifier).lock();
+    await tester.pumpAndSettle();
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+    if (beforeUnlock != null) await beforeUnlock(container);
+    nativeSync.deadlines.clear();
+
+    store.hold = Completer<void>();
+    unawaited(
+      container.read(vaultControllerProvider.notifier).unlock('123456'),
+    );
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+
+    store.hold!.complete();
+    store.hold = null;
+    // Not pumpAndSettle: a review on screen counts down.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    return container;
+  }
+
+  testWidgets('an unlock that finishes in the background locks at once', (
+    tester,
+  ) async {
+    final container = await unlockWhileLeaving(tester, delayMinutes: 0);
+    await tester.pumpAndSettle();
+
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+  });
+
+  testWidgets('the PIN pad still works after an unlock that finished in the '
+      'background was locked again', (tester) async {
+    final store = _SlowUnlockStore();
+    await store.setBackgroundLockDelayMinutes(0);
+    final container = await pumpUnlockedApp(tester, store);
+    await container.read(vaultControllerProvider.notifier).lock();
+    await tester.pumpAndSettle();
+
+    Future<void> typePin() async {
+      for (final digit in '123456'.split('')) {
+        await tester.tap(find.text(digit));
+        await tester.pump();
+      }
+    }
+
+    final hold = store.hold = Completer<void>();
+    await typePin();
+    // No frames are drawn in the background, so the unlock screen stays.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    store.hold = null;
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    await typePin();
+    await tester.pumpAndSettle();
+
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+  });
+
+  testWidgets('an unlock that finishes in the background locks after the '
+      'delay', (tester) async {
+    final container = await unlockWhileLeaving(tester, delayMinutes: 5);
+
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+    expect(nativeSync.deadlines, [const Duration(minutes: 5)]);
+
+    await tester.pump(const Duration(minutes: 4, seconds: 59));
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(container.read(vaultStateProvider), isA<SessionExpired>());
+  });
+
+  testWidgets('an unlock that finishes in the background locks on a resume '
+      'after a freeze', (tester) async {
+    final container = await unlockWhileLeaving(tester, delayMinutes: 5);
+
+    final resumedAt = clock.now().add(const Duration(minutes: 6));
+    withClock(Clock.fixed(resumedAt), () {
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(container.read(vaultStateProvider), isA<SessionExpired>());
+  });
+
+  testWidgets('never locking in the background still applies to it', (
+    tester,
+  ) async {
+    final container = await unlockWhileLeaving(tester, delayMinutes: -1);
+    await tester.pump(const Duration(hours: 2));
+
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+    expect(nativeSync.deadlines, isEmpty);
+  });
+
+  testWidgets('a request waiting for that unlock is still reviewed first', (
+    tester,
+  ) async {
+    final container = await unlockWhileLeaving(
+      tester,
+      delayMinutes: 0,
+      beforeUnlock: (container) =>
+          container.read(nip55ControllerProvider.notifier).handleRawIntent({
+            'requestToken': 'waiting-token',
+            'type': 'sign_message',
+            'content': 'hello',
+            'callingPackage': 'com.example.client',
+          }),
+    );
+
+    expect(container.read(vaultStateProvider), isA<VaultUnlocked>());
+    expect(
+      container.read(nip55ControllerProvider).pendingCryptoRequest,
+      isNotNull,
+    );
+
+    await container.read(nip55ControllerProvider.notifier).rejectCryptoRequest();
+    await tester.pumpAndSettle();
+    expect(container.read(vaultStateProvider), isA<VaultLocked>());
+  });
+
+  testWidgets('the inactivity timer starts on unlock, whatever was touched', (
+    tester,
+  ) async {
+    // Typing the PIN counts as a touch moments before the unlock.
+    final container = await pumpUnlockedApp(tester, FakeVaultStore());
+
+    await tester.pump(const Duration(minutes: 5, seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(container.read(vaultStateProvider), isA<SessionExpired>());
   });
 
   // ── Timers that do not fire in the background (#128) ─────────────────────

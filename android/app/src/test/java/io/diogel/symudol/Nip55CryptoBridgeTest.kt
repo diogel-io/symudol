@@ -106,6 +106,31 @@ class Nip55CryptoBridgeTest {
         assertArrayEquals(key(), heldKey())
     }
 
+    @Test
+    fun aKeySetInTheBackgroundKeepsTheDeadline() {
+        // An unlock that finishes in the background: Dart sets the deadline as the vault unlocks,
+        // and the key arrives after it (GHSA-r5rw-vx4p-jj56).
+        Nip55CryptoBridge.setLockDeadline(60_000)
+        Nip55CryptoBridge.setActiveKey(key(), pubKey, "local-1")
+        assertNotNull(heldKey())
+
+        now += 60_000
+
+        assertNull("past the deadline", heldKey())
+    }
+
+    @Test
+    fun aLockRemovesTheDeadlineSoTheNextUnlockHasNone() {
+        Nip55CryptoBridge.setActiveKey(key(), pubKey, "local-1")
+        Nip55CryptoBridge.setLockDeadline(60_000)
+        Nip55CryptoBridge.clearActiveKey()
+
+        Nip55CryptoBridge.setActiveKey(key(), pubKey, "local-1")
+        now += 120_000
+
+        assertArrayEquals(key(), heldKey())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun onlyA32ByteKeyIsAccepted() {
         Nip55CryptoBridge.setActiveKey(ByteArray(31), pubKey, "local-1")
